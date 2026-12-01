@@ -226,6 +226,8 @@
             transition: all 0.2s ease;
         }
 
+        .form-sort-btn { cursor: pointer; margin-left: 4px; padding: 2px 5px; border-radius: 5px; opacity: .75; font-size: 13px; }
+        .sortable-header.by-form .form-sort-btn { opacity: 1; background: rgba(25,135,84,.45); }
         .sortable-header {
             cursor: pointer;
             user-select: none;
@@ -3570,6 +3572,8 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;"><input id="opponentMinPositionFilterInput" min="1" oninput="filterTeamsTable()" placeholder="Min position" style="padding: 10px;" title="Filter teams whose opponents are at or above this minimum position (better teams)" type="number" /> <input id="opponentMaxPositionFilterInput" min="1" oninput="filterTeamsTable()" placeholder="Max position" style="padding: 10px;" title="Filter teams whose opponents are at or below this maximum position (weaker teams)" type="number" /></div>
 </div>
 <!-- NEW: Form Guide Display Filters -->
+
+<div class="filter-group" id="formMarketFilterGroup"><label class="filter-label" for="formMarketFilterSelect">🎯 Form Market:</label> <select id="formMarketFilterSelect" onchange="onFormMarketChange()" style="padding: 10px;"><option value="wdl" selected>Win / Draw / Loss</option></select><small style="display:block; opacity:.75; padding-top:4px;">What the form dots under each team show. Win / Draw / Loss is the classic 1X2 form; pick any other market to see, for each of the last matches, whether it happened: <b style="color:#28a745;">green</b> = yes / over, <b style="color:#dc3545;">red</b> = no / under, <b style="color:#adb5bd;">grey</b> = not applicable or not loaded yet. Hover a dot for the details.</small></div>
 
 <div class="filter-group"><label class="filter-label" for="extractedFormFilterSelect">📈 Extracted Team Form:</label> <select id="extractedFormFilterSelect" onchange="renderTeamsTable()" style="padding: 10px;"><option value="auto" selected>🔁 Auto (by venue)</option><option value="all">All</option><option value="home">🏠 Home</option><option value="away">✈️ Away</option></select></div>
 
@@ -10775,6 +10779,56 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
         return `<div style="margin-top: 3px; line-height: 1;">${dots}</div>`;
     }
 
+    // outcome of one past match for the Form Market: Y/N/O/U (green = it happened, red = it didn't) or grey (n/a, not loaded)
+    function formMarketOutcome(entry, marketId) {
+        if (marketId === 'double_chance') {        // for one team: it did not lose
+            if (entry.result === '?') return { label: '?', color: '#adb5bd' };
+            return entry.result === 'L' ? { label: 'N', color: '#dc3545' } : { label: 'Y', color: '#28a745' };
+        }
+        return getMarketEntryOutcome(entry, marketId);
+    }
+    // How good the form dots under a team name are, 0..1, for sorting (null = no form to judge). It uses exactly the
+    // matches the dots cover (Home/Away/All/Auto) and the chosen Form Market: Win/Draw/Loss counts points (W = 1, D = 1/3,
+    // L = 0), every other market counts how often it happened (green dots); grey dots are left out. Recent matches break ties.
+    function formSortValue(team, role, ctx) {
+        const name = role === 'x' ? team.team : team.opponent;
+        if (!name) return null;
+        const data = getCachedTeamForm(name);
+        if (!data || data.error) return null;
+        const mode = resolveFormMode(role === 'x' ? ctx.xFormMode : ctx.oFormMode, team.venue, role === 'x' ? 'extracted' : 'opponent');
+        const entries = getFormEntriesForMode(data, mode);
+        if (!entries || !entries.length) return null;
+        const m = ctx.formMarketId || 'wdl';
+        let got = 0, n = 0, recency = 0;
+        entries.forEach((e, i) => {                // newest first
+            let v;
+            if (m === 'wdl') v = e.result === 'W' ? 1 : e.result === 'D' ? 1 / 3 : e.result === 'L' ? 0 : null;
+            else { const o = formMarketOutcome(e, m); v = o.color === '#28a745' ? 1 : o.color === '#dc3545' ? 0 : null; }
+            if (v === null) return;
+            got += v; n++; recency += v * (entries.length - i);
+        });
+        if (!n) return null;
+        return got / n + recency / (n * entries.length * entries.length * 1000);
+    }
+    // Small form dots (like renderFormDots) for ANY market: green = the market happened in that match, red = it didn't,
+    // grey = not applicable / not loaded yet. 'wdl' keeps the classic W/D/L dots.
+    function renderFormDotsForMarket(formEntries, marketId) {
+        if (!formEntries || formEntries.length === 0) return '';
+        if (!marketId || marketId === 'wdl') return renderFormDots(formEntries);
+        if (predictionNeedsHalfTime(marketId)) requestHalfTimeLoad(formEntries.map(e => e.matchId));   // grey until the half-time scores arrive
+        const mo = MARKET_OPTIONS.find(m => m.id === marketId);
+        const marketLabel = mo ? mo.label : marketId;
+        const words = { Y: 'Yes', N: 'No', O: 'Over', U: 'Under', '?': 'not loaded yet', '–': 'void', W: 'Win', D: 'Draw', L: 'Loss' };
+        const dots = [...formEntries].reverse().map(entry => {
+            const outcome = formMarketOutcome(entry, marketId);
+            const what = marketId === 'double_chance' ? 'Double chance (win or draw)' : marketLabel;
+            return `<span title="${escAttr(`${entry.venue} vs ${entry.opponent}: ${entry.scoreLine} (${entry.date}) - ${what}: ${words[outcome.label] || outcome.label}`)}"
+                  ondblclick="showFormMatchDetail('${entry.result}', '${escAttr(entry.venue)}', '${escAttr(entry.opponent)}', '${escAttr(entry.scoreLine)}', '${escAttr(entry.date)}')"
+                  style="display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 3px; background: ${outcome.color}; cursor: pointer;"></span>`;
+        }).join('');
+        return `<div style="margin-top: 3px; line-height: 1;">${dots}</div>`;
+    }
+
     // NEW: works out whether a single past match (a formEntry — the same
     // {result, opponent, scoreLine, venue, date} shape used for W/D/L form)
     // satisfied a given market, so the Full League Form Table can show
@@ -15504,6 +15558,7 @@ function loadAllData() {
     registerMarketKeysFromTeams();   // markets saved on teams join the shared list
     populateMarketFilterSelect();    // Teams Table Bet Market filter = the odds inspector's markets
     populateOddsMarketFilterSelect(); // Teams Table market odds / score filters (team + opponent)
+    populateFormMarketOptions();     // Teams Table form dots: which market they show
     populateTableMarketFilterOptions(); // NEW: fill in the Teams Table's Market Focus / Scope selects (needs MARKET_OPTIONS, defined in JS, so can't be static HTML)
     loadSavedBetSlips(); // NEW: restore saved betting slips
     updateSavedSlipsCountBadge();
@@ -15530,6 +15585,21 @@ function loadAllData() {
 // MARKET_OPTIONS / MARKET_SCOPE_OPTIONS) and un-hides them. Restores the
 // last-used choice from localStorage, defaulting to Total Goals O/U 2.5 /
 // Overall — same as the old fixed behavior.
+// ---- Form Market: which market the form dots in the Teams Table show (default: the classic W/D/L) ----
+const FORM_MARKET_KEY = 'soccer_betting_form_market';
+function populateFormMarketOptions() {
+    const sel = document.getElementById('formMarketFilterSelect');
+    if (!sel) return;
+    let stored = 'wdl';
+    try { const m = localStorage.getItem(FORM_MARKET_KEY); if (m && MARKET_OPTION_IDS.includes(m)) stored = m; } catch (e) { /* default */ }
+    sel.innerHTML = statMarketOptionsHtml(stored);
+    if (!MARKET_OPTION_IDS.includes(sel.value)) sel.value = 'wdl';
+}
+function onFormMarketChange() {
+    const sel = document.getElementById('formMarketFilterSelect');
+    try { if (sel) localStorage.setItem(FORM_MARKET_KEY, sel.value); } catch (e) { /* not remembered */ }
+    renderTeamsTable();
+}
 function populateTableMarketFilterOptions() {
     const marketSelect = document.getElementById('tableMarketFilterSelect');
     const scopeSelect = document.getElementById('tableMarketScopeFilterSelect');
@@ -18867,6 +18937,7 @@ function displayOpponentPopup(opponentName, opponentData) {
     }
 
     function renderTeamsTable() {
+        if (currentSortColumn === 'teamForm' || currentSortColumn === 'oppForm') applyTableSort();     // the dots may have changed
         const container = document.getElementById('teamsDataTableContainer');
         
         if (!container) {
@@ -18909,7 +18980,7 @@ function displayOpponentPopup(opponentName, opponentData) {
                 <thead>
                     <tr>
                         <th class="sortable-header" onclick="sortTable('pos')">Pos</th>
-                        <th class="sortable-header" onclick="sortTable('team')">Team</th>
+                        <th class="sortable-header ${currentSortColumn === 'teamForm' ? 'by-form' : ''}" onclick="sortTable('team')">Team <span class="form-sort-btn" onclick="event.stopPropagation(); sortTable('teamForm')" title="Sort by the team's form dots (best first; tap again to reverse)">📈</span></th>
                         <th class="sortable-header" onclick="sortTable('country')">Country/League</th>
                         <th class="sortable-header" onclick="sortTable('p')">P</th>
                         <th class="sortable-header" onclick="sortTable('w')" title="${showPercentages ? 'Wins as a % of matches played' : 'Wins'}">${wLabel}</th>
@@ -18926,7 +18997,7 @@ function displayOpponentPopup(opponentName, opponentData) {
                         <th class="sortable-header" onclick="sortTable('matchTime')">Match Time (UTC+3)</th>
                         <th class="sortable-header" onclick="sortTable('venue')">Venue</th>
                         <th class="sortable-header" onclick="sortTable('betMarket')">Bet Market</th>
-                        <th class="sortable-header" onclick="sortTable('opponent')">Opponent</th>
+                        <th class="sortable-header ${currentSortColumn === 'oppForm' ? 'by-form' : ''}" onclick="sortTable('opponent')">Opponent <span class="form-sort-btn" onclick="event.stopPropagation(); sortTable('oppForm')" title="Sort by the opponent's form dots (best first; tap again to reverse)">📈</span></th>
                         <th class="sortable-header" onclick="sortTable('opponentPosition')">Opponent Pos</th>
                         <th class="sortable-header" onclick="sortTable('fixtureGap')" title="Points between this team and its opponent in the standings (▲ the team is above, ▼ below) - click to sort">Pts Gap (fixture)</th>
                         <th class="sortable-header" onclick="sortTable('teamOverUnder25')" title="${escAttr(tableMarketLabel)} (${tableMarketScope}), from the team's available match history — click to sort">Team ${tableMarketLabel}${showPercentages ? ' (%)' : ''}</th>
@@ -18943,6 +19014,7 @@ function displayOpponentPopup(opponentName, opponentData) {
         // NEW: Read the dropdown selections once before the row loop (avoids repeated DOM
         // lookups). The actual per-row mode is resolved further down via resolveFormMode(),
         // since "auto" depends on each row's own match venue.
+        const formMarketId = document.getElementById('formMarketFilterSelect')?.value || 'wdl';
         const extractedFormDropdownValue = document.getElementById('extractedFormFilterSelect')?.value || 'auto';
         const opponentFormDropdownValue = document.getElementById('opponentFormFilterSelect')?.value || 'auto';
         
@@ -19022,11 +19094,11 @@ function displayOpponentPopup(opponentName, opponentData) {
             
             const teamFormData = getCachedTeamForm(team.team);
             const teamFormDots = teamFormData && !teamFormData.error ?
-                renderFormDots(getFormEntriesForMode(teamFormData, extractedFormMode)) : '';
+                renderFormDotsForMarket(getFormEntriesForMode(teamFormData, extractedFormMode), formMarketId) : '';
             
             const opponentFormData = team.opponent ? getCachedTeamForm(team.opponent) : null;
             const opponentFormDots = opponentFormData && !opponentFormData.error ?
-                renderFormDots(getFormEntriesForMode(opponentFormData, opponentFormMode)) : '';
+                renderFormDotsForMarket(getFormEntriesForMode(opponentFormData, opponentFormMode), formMarketId) : '';
             
             // NEW: W/D/L as percentages of matches played, when the toggle is on
             const wDisplay = showPercentages ? (team.p > 0 ? Math.round((team.w / team.p) * 100) + '%' : '-') : team.w;
@@ -19095,7 +19167,8 @@ function displayOpponentPopup(opponentName, opponentData) {
             });
             
             const columnNames = ['pos', 'team', 'country', 'p', 'w', 'd', 'l', 'gf', 'ga', 'diff', 'pts', 'odds', 'oddsScore', ...(getOddsMarketFilterConfigs().some(c => c.key) ? ['mktTeam', 'mktOpp'] : []), 'matchDate', 'matchTime', 'venue', 'betMarket', 'opponent', 'opponentPosition', 'fixtureGap', 'teamOverUnder25', 'oppOverUnder25', 'teamAvgGoals', 'oppAvgGoals', 'status'];
-            const columnIndex = columnNames.indexOf(currentSortColumn);
+            const arrowColumn = currentSortColumn === 'teamForm' ? 'team' : currentSortColumn === 'oppForm' ? 'opponent' : currentSortColumn;     // form sorts show their arrow on the Team / Opponent header
+            const columnIndex = columnNames.indexOf(arrowColumn);
             if (columnIndex !== -1) {
                 headers[columnIndex].classList.add(currentSortDirection);
             }
@@ -19107,7 +19180,7 @@ function displayOpponentPopup(opponentName, opponentData) {
             currentSortDirection = currentSortDirection === 'asc' ? 'desc' : 'asc';
         } else {
             currentSortColumn = column;
-            currentSortDirection = 'asc';
+            currentSortDirection = (column === 'teamForm' || column === 'oppForm') ? 'desc' : 'asc';      // form: best first
         }
         applyTableSort();
         renderTeamsTable();
@@ -19116,6 +19189,8 @@ function displayOpponentPopup(opponentName, opponentData) {
     // the value a row is sorted by in a column (null = no value)
     function tableSortValue(team, column, ctx) {
         if (column === 'odds') return team.odds > 0 ? team.odds : null;                    // 0 = no odds entered: sorts last
+        if (column === 'teamForm') return formSortValue(team, 'x', ctx);
+        if (column === 'oppForm') return formSortValue(team, 'o', ctx);
         if (column === 'opponentPosition') return getOpponentPositionValue(team);          // Infinity = unknown
         if (column === 'fixtureGap') return fixturePointGap(team);
         if (column === 'oddsScore') return getTeamOddsScore(team);                         // computed by the prediction model
@@ -19153,7 +19228,10 @@ function displayOpponentPopup(opponentName, opponentData) {
             mktCfgs: getOddsMarketFilterConfigs(),
             tableMarketId: document.getElementById('tableMarketFilterSelect')?.value || 'total_2.5',
             tableMarketScope: document.getElementById('tableMarketScopeFilterSelect')?.value || 'overall',
-            showPercentages: document.getElementById('showPercentagesToggle')?.checked || false
+            showPercentages: document.getElementById('showPercentagesToggle')?.checked || false,
+            formMarketId: document.getElementById('formMarketFilterSelect')?.value || 'wdl',
+            xFormMode: document.getElementById('extractedFormFilterSelect')?.value || 'auto',
+            oFormMode: document.getElementById('opponentFormFilterSelect')?.value || 'auto'
         };
         if ((column === 'mktTeam' || column === 'mktOpp') && !(ctx.mktCfgs[column === 'mktTeam' ? 0 : 1] || {}).key) {
             currentSortColumn = null; currentSortDirection = 'asc';       // that column is no longer shown
@@ -20416,7 +20494,7 @@ function enhanceMarketSelects() {
     if (typeof window.makeSelectSearchable !== 'function') return;
     document.querySelectorAll('select').forEach(sel => {
         if (sel.dataset.searchable === '1') return;
-        if (/^(prediction|market)\d+$/.test(sel.id) || sel.id === 'marketFilterSelect' || /^teamCardMarketSelect_\d+$/.test(sel.id) || ['tableMarketFilterSelect','fullLeagueFormMarketSelect','preExtractFormMarketSelect'].includes(sel.id)) window.makeSelectSearchable(sel, { noun: 'markets' });
+        if (/^(prediction|market)\d+$/.test(sel.id) || sel.id === 'marketFilterSelect' || sel.id === 'formMarketFilterSelect' || /^teamCardMarketSelect_\d+$/.test(sel.id) || ['tableMarketFilterSelect','fullLeagueFormMarketSelect','preExtractFormMarketSelect'].includes(sel.id)) window.makeSelectSearchable(sel, { noun: 'markets' });
     });
 }
 let enhanceMarketSelectsTimer = null;
