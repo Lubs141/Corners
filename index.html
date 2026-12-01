@@ -10238,7 +10238,21 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
         const now = Math.floor(Date.now() / 1000);
         if (entry.validUntil <= now) return null;
         
-        return entry.data;
+        return ensureTeamGoals05(entry.data);
+    }
+    // Form data cached before the "Team's Own Goals O/U 0.5" line existed has no 0.5 stats. They follow exactly from
+    // "failed to score" (own goals over 0.5 = scored at least once), so no new API request is needed.
+    function ensureTeamGoals05(data) {
+        if (!data || data.error || data._tg05) return data;
+        const fix = sc => {
+            if (sc && sc.teamGoalsOU && !sc.teamGoalsOU['0.5'] && sc.failedToScore) {
+                sc.teamGoalsOU['0.5'] = { total: sc.failedToScore.total, over: sc.failedToScore.no, under: sc.failedToScore.yes };
+            }
+        };
+        if (data.marketStats) ['overall', 'home', 'away'].forEach(k => fix(data.marketStats[k]));
+        Object.keys(data).forEach(k => { const v = data[k]; if (v && typeof v === 'object' && !Array.isArray(v) && v.marketStats) ['overall', 'home', 'away'].forEach(sk => fix(v.marketStats[sk])); });   // head-to-head blocks
+        data._tg05 = true;
+        return data;
     }
 
     // NEW: drops cached *error* results (keeps real form data), e.g. when the API is switched on
@@ -10506,6 +10520,7 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
             const oppGoalsFor = (r) => isHomeMatch(r) ? r.away_team.score : r.home_team.score;
             
             const goalThresholds = [1.5, 2.5, 3.5, 4.5];
+            const teamGoalThresholds = [0.5, 1.5, 2.5, 3.5, 4.5];     // own goals also have the 0.5 line (= scored at least once)
             const overUnderTotals = {}; // match-total goals O/U, per threshold
             const teamGoalsOU = {};     // this team's own goals O/U, per threshold
             goalThresholds.forEach(t => {
@@ -10514,6 +10529,8 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                     over: results.filter(r => totalGoalsFor(r) > t).length,
                     under: results.filter(r => totalGoalsFor(r) <= t).length
                 };
+            });
+            teamGoalThresholds.forEach(t => {
                 teamGoalsOU[t] = {
                     total: results.length,
                     over: results.filter(r => ownGoalsFor(r) > t).length,
@@ -10822,7 +10839,7 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
         const dots = [...formEntries].reverse().map(entry => {
             const outcome = formMarketOutcome(entry, marketId);
             const what = marketId === 'double_chance' ? 'Double chance (win or draw)' : marketLabel;
-            return `<span title="${escAttr(`${entry.venue} vs ${entry.opponent}: ${entry.scoreLine} (${entry.date}) - ${what}: ${words[outcome.label] || outcome.label}`)}"
+            return `<span title="${escapeAttr(`${entry.venue} vs ${entry.opponent}: ${entry.scoreLine} (${entry.date}) - ${what}: ${words[outcome.label] || outcome.label}`)}"
                   ondblclick="showFormMatchDetail('${entry.result}', '${escAttr(entry.venue)}', '${escAttr(entry.opponent)}', '${escAttr(entry.scoreLine)}', '${escAttr(entry.date)}')"
                   style="display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 3px; background: ${outcome.color}; cursor: pointer;"></span>`;
         }).join('');
@@ -10962,6 +10979,7 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
         { id: 'total_2.5', label: 'Total Goals O/U 2.5' },
         { id: 'total_3.5', label: 'Total Goals O/U 3.5' },
         { id: 'total_4.5', label: 'Total Goals O/U 4.5' },
+        { id: 'team_0.5', label: "Team's Own Goals O/U 0.5" },
         { id: 'team_1.5', label: "Team's Own Goals O/U 1.5" },
         { id: 'team_2.5', label: "Team's Own Goals O/U 2.5" },
         { id: 'team_3.5', label: "Team's Own Goals O/U 3.5" },
