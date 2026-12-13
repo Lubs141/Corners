@@ -22082,7 +22082,57 @@ function mbdGroups(list) {
     groups.forEach(g => g.items.sort((a, b) => a.timestamp - b.timestamp));
     return groups.sort((a, b) => a.label.localeCompare(b.label));
 }
+// ---- favourites / underdogs (by the match's 1X2 price: the shorter price is the favourite) ----
+const MBD_ODDS_SIDES = [
+    ['fav', '⭐ favourites (both sides)'], ['dog', '🐶 underdogs (both sides)'],
+    ['homefav', '🏠⭐ home favourites only'], ['homedog', '🏠🐶 home underdogs only'],
+    ['awayfav', '✈️⭐ away favourites only'], ['awaydog', '✈️🐶 away underdogs only']
+];
+function mbdFavouriteSide(m) {       // 'home' | 'away' | null (no price for both teams, or equal prices)
+    const o = m && m.odds;
+    if (!o || Array.isArray(o)) return null;
+    const p1 = parseFloat(o['1']), p2 = parseFloat(o['2']);
+    if (!(p1 > 1) || !(p2 > 1) || p1 === p2) return null;
+    return p1 < p2 ? 'home' : 'away';
+}
+// which team(s) of this match the "Teams:" option adds
+function mbdSidesFor(m, side) {
+    if (side === 'home') return ['home_team'];
+    if (side === 'away') return ['away_team'];
+    if (!MBD_ODDS_SIDES.some(x => x[0] === side)) return ['home_team', 'away_team'];
+    const fav = mbdFavouriteSide(m);
+    if (!fav) return [];
+    const favKey = fav === 'home' ? 'home_team' : 'away_team', dogKey = fav === 'home' ? 'away_team' : 'home_team';
+    switch (side) {
+        case 'fav': return [favKey];
+        case 'dog': return [dogKey];
+        case 'homefav': return fav === 'home' ? ['home_team'] : [];
+        case 'homedog': return fav === 'away' ? ['home_team'] : [];
+        case 'awayfav': return fav === 'away' ? ['away_team'] : [];
+        case 'awaydog': return fav === 'home' ? ['away_team'] : [];
+    }
+    return [];
+}
+// the odds-based options only exist while "Without odds" is unticked (a favourite needs a price)
+function mbdSyncSideOptions() {
+    const sel = document.getElementById('mbdSide'), noOdds = document.getElementById('mbdIncNoOdds');
+    if (!sel || !noOdds) return;
+    const has = !!sel.querySelector('optgroup');
+    if (noOdds.checked) {
+        if (has) {
+            const wasOdds = MBD_ODDS_SIDES.some(x => x[0] === sel.value);
+            sel.querySelector('optgroup').remove();
+            if (wasOdds) { sel.value = 'both'; showAlert('"Teams" went back to "both teams": favourites and underdogs need matches with odds (untick "Without odds").', 'info'); }
+        }
+    } else if (!has) {
+        const g = document.createElement('optgroup');
+        g.label = 'By 1X2 odds';
+        MBD_ODDS_SIDES.forEach(([v, l]) => { const o = document.createElement('option'); o.value = v; o.textContent = l; g.appendChild(o); });
+        sel.appendChild(g);
+    }
+}
 function mbdRender() {
+    mbdSyncSideOptions();
     const list = document.getElementById('mbdList'), status = document.getElementById('mbdStatus');
     if (!list) return;
     if (!mbdFetchedDate) { list.innerHTML = ''; mbdUpdateBar(); return; }
@@ -22478,14 +22528,17 @@ async function mbdAddTicked() {
     const allTicked = mbdMatches.filter(m => mbdSelection.has(m.match_id)).sort((a, b) => a.timestamp - b.timestamp);
     if (!allTicked.length) { showAlert('Tick one or more matches first.', 'warning'); return; }
     const side = (document.getElementById('mbdSide') || {}).value || 'both';
-    const sides = side === 'home' ? ['home_team'] : side === 'away' ? ['away_team'] : ['home_team', 'away_team'];
+    const sidesOf = m => mbdSidesFor(m, side);
+    // matches the chosen Teams option has nothing to add for (favourite / underdog options need a clear favourite)
+    const noSide = allTicked.filter(m => !sidesOf(m).length);
+    if (noSide.length === allTicked.length) { showAlert(`None of the ticked matches has a clear ${/dog/.test(side) ? 'underdog' : 'favourite'} for this option (no 1X2 price for both teams, or equal prices, or the other side is the favourite). Pick another "Teams" option or other matches.`, 'warning'); return; }
     // League matches are only added once their league table is saved (cards need it for position, form and stats).
     // Cups/friendlies have no table to wait for, and "Auto-fetch & save league tables" saves them as part of adding.
-    let ticked = allTicked, heldBackMsg = '';
+    let ticked = allTicked.filter(m => sidesOf(m).length), heldBackMsg = '';
     if (!mbdAutoTablesOn()) {
         const blocked = new Map();      // group key -> { label, count }
-        ticked = allTicked.filter(m => {
-            if (mbdLeagueTableReady(m, sides)) return true;
+        ticked = ticked.filter(m => {
+            if (mbdLeagueTableReady(m, sidesOf(m))) return true;
             const key = m.tournament.tournament_url || m.tournament.full_name;
             const b = blocked.get(key) || { label: m.tournament.full_name || m.tournament.name, count: 0 };
             b.count++; blocked.set(key, b);
@@ -22509,7 +22562,7 @@ async function mbdAddTicked() {
     const stubs = [];                   // cards created without a league table: { team, match }
     const touched = [];
     ticked.forEach(m => {
-        sides.forEach(k => {
+        sidesOf(m).forEach(k => {
             const tm = m[k];
             if (!tm || !tm.name) return;
             if (tm.team_id) teamIdMap[tm.name] = tm.team_id;
@@ -22542,6 +22595,7 @@ async function mbdAddTicked() {
     const section = document.getElementById('teamsSection'); if (section) section.classList.remove('hidden');
     showAlert(`${added} card${added === 1 ? '' : 's'} added${updated ? `, ${updated} existing card${updated === 1 ? '' : 's'} switched to the ticked match` : ''}${same ? `, ${same} already on this match` : ''}.${added && touched.some(t => t.cupOnly) ? ' Teams whose league table isn\'t loaded have no position or points.' : ''}`, 'success');
     if (heldBackMsg && ticked.length) setTimeout(() => showAlert(heldBackMsg, 'warning'), 600);   // after the 'cards added' note
+    if (noSide.length) setTimeout(() => showAlert(`${noSide.length} ticked match${noSide.length === 1 ? ' was' : 'es were'} skipped: nothing to add for "${(document.getElementById('mbdSide').selectedOptions[0] || {}).textContent || side}" there (no clear favourite). Their ticks are kept.`, 'info'), 1200);
     ticked.forEach(m => mbdSelection.delete(m.match_id));   // keep the ticks of matches that were held back
     mbdRender();
     if (touched.length) revealBulkPanel();                  // show the switches (incl. the visible-league ones) right away
