@@ -3405,6 +3405,18 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                             </select>
                         </div>
                         
+                        <!-- 1X2 role: favourite / underdog of its match -->
+                        <div class="filter-group">
+                            <label class="filter-label" for="roleFilterSelect">⭐ 1X2 Role:</label>
+                            <select id="roleFilterSelect" onchange="filterTeamsTable()">
+                                <option value="">All teams</option>
+                                <option value="fav">⭐ Favourites</option>
+                                <option value="dog">🐶 Underdogs</option>
+                                <option value="even">⚖️ Even prices</option>
+                            </select>
+                            <small style="display:block; opacity:.75; padding-top:4px;">Whether the team has the shorter 1X2 price in its match. Teams whose match has no 1X2 price are left out while this is set.</small>
+                        </div>
+                        
                         <!-- Market Filter -->
                         <div class="filter-group">
                             <label class="filter-label" for="marketFilterSelect">🎯 Bet Market:</label>
@@ -18923,6 +18935,7 @@ function displayOpponentPopup(opponentName, opponentData) {
         document.getElementById('tableSearchInput').value = '';
         clearCountryFilterMulti(false);
         document.getElementById('venueFilterSelect').value = '';
+        document.getElementById('roleFilterSelect').value = '';
         document.getElementById('marketFilterSelect').value = '';
         document.getElementById('dateFilterInput').value = '';
         document.getElementById('timeStartFilterInput').value = '';
@@ -19014,6 +19027,7 @@ function displayOpponentPopup(opponentName, opponentData) {
                         <th class="sortable-header" onclick="sortTable('matchDate')">Match Date</th>
                         <th class="sortable-header" onclick="sortTable('matchTime')">Match Time (UTC+3)</th>
                         <th class="sortable-header" onclick="sortTable('venue')">Venue</th>
+                        <th class="sortable-header" onclick="sortTable('role')" title="Favourite / underdog by the 1X2 price. Sorted by the team's share of the win chance (1 vs 2 prices, draw ignored): strongest favourite first, tap again to reverse.">1X2</th>
                         <th class="sortable-header" onclick="sortTable('betMarket')">Bet Market</th>
                         <th class="sortable-header ${currentSortColumn === 'oppForm' ? 'by-form' : ''}" onclick="sortTable('opponent')">Opponent <span class="form-sort-btn" onclick="event.stopPropagation(); sortTable('oppForm')" title="Sort by the opponent's form dots (best first; tap again to reverse)">📈</span></th>
                         <th class="sortable-header" onclick="sortTable('opponentPosition')">Opponent Pos</th>
@@ -19126,7 +19140,7 @@ function displayOpponentPopup(opponentName, opponentData) {
             html += `
                 <tr ${rowClass} data-status="${statusValue}" ${slipRowAttrs(team)}>
                     <td>${team.pos}</td>
-                    <td>${teamLogoHtml(team.team, 20)}<strong>${team.team}</strong>${teamFormDots}</td>
+                    <td>${teamLogoHtml(team.team, 20)}<strong>${team.team}</strong>${roleBadgeHtml(team)}${teamFormDots}</td>
                     <td>${flagImgHtml(team.country)}${countryLeagueDisplay}</td>
                     <td>${team.p}</td>
                     <td>${wDisplay}</td>
@@ -19142,6 +19156,7 @@ function displayOpponentPopup(opponentName, opponentData) {
                     <td>${dateDisplay}</td>
                     <td>${timeDisplay}</td>
                     <td>${venueDisplay}</td>
+                    <td>${roleDisplay(team)}</td>
                     <td>${marketDisplay}</td>
                     <td>${opponentDisplay}${opponentFormDots}</td>
                     <td>${opponentPositionDisplay}</td>
@@ -19184,7 +19199,7 @@ function displayOpponentPopup(opponentName, opponentData) {
                 header.classList.remove('asc', 'desc');
             });
             
-            const columnNames = ['pos', 'team', 'country', 'p', 'w', 'd', 'l', 'gf', 'ga', 'diff', 'pts', 'odds', 'oddsScore', ...(getOddsMarketFilterConfigs().some(c => c.key) ? ['mktTeam', 'mktOpp'] : []), 'matchDate', 'matchTime', 'venue', 'betMarket', 'opponent', 'opponentPosition', 'fixtureGap', 'teamOverUnder25', 'oppOverUnder25', 'teamAvgGoals', 'oppAvgGoals', 'status'];
+            const columnNames = ['pos', 'team', 'country', 'p', 'w', 'd', 'l', 'gf', 'ga', 'diff', 'pts', 'odds', 'oddsScore', ...(getOddsMarketFilterConfigs().some(c => c.key) ? ['mktTeam', 'mktOpp'] : []), 'matchDate', 'matchTime', 'venue', 'role', 'betMarket', 'opponent', 'opponentPosition', 'fixtureGap', 'teamOverUnder25', 'oppOverUnder25', 'teamAvgGoals', 'oppAvgGoals', 'status'];
             const arrowColumn = currentSortColumn === 'teamForm' ? 'team' : currentSortColumn === 'oppForm' ? 'opponent' : currentSortColumn;     // form sorts show their arrow on the Team / Opponent header
             const columnIndex = columnNames.indexOf(arrowColumn);
             if (columnIndex !== -1) {
@@ -19198,7 +19213,7 @@ function displayOpponentPopup(opponentName, opponentData) {
             currentSortDirection = currentSortDirection === 'asc' ? 'desc' : 'asc';
         } else {
             currentSortColumn = column;
-            currentSortDirection = (column === 'teamForm' || column === 'oppForm') ? 'desc' : 'asc';      // form: best first
+            currentSortDirection = (column === 'teamForm' || column === 'oppForm' || column === 'role') ? 'desc' : 'asc';      // form / favourite strength: strongest first
         }
         applyTableSort();
         renderTeamsTable();
@@ -19207,6 +19222,7 @@ function displayOpponentPopup(opponentName, opponentData) {
     // the value a row is sorted by in a column (null = no value)
     function tableSortValue(team, column, ctx) {
         if (column === 'odds') return team.odds > 0 ? team.odds : null;                    // 0 = no odds entered: sorts last
+        if (column === 'role') return roleSortValue(team);
         if (column === 'teamForm') return formSortValue(team, 'x', ctx);
         if (column === 'oppForm') return formSortValue(team, 'o', ctx);
         if (column === 'opponentPosition') return getOpponentPositionValue(team);          // Infinity = unknown
@@ -19424,6 +19440,7 @@ function getOtherActiveFilters() {
     if (document.getElementById('tableSearchInput').value) activeFilters.push('search');
     if (selectedTableCountries.size) activeFilters.push('country');
     if (document.getElementById('venueFilterSelect').value) activeFilters.push('venue');
+    if (document.getElementById('roleFilterSelect').value) activeFilters.push('1X2 role');
     if (document.getElementById('marketFilterSelect').value) activeFilters.push('market');
     
     // Date filters
@@ -19451,6 +19468,7 @@ function filterTeamsTable() {
     const searchText = document.getElementById('tableSearchInput').value.toLowerCase().trim();
     const countryFilter = [...selectedTableCountries];   // NEW: several leagues can be ticked
     const venueFilter = document.getElementById('venueFilterSelect').value;
+    const roleFilter = document.getElementById('roleFilterSelect').value;
     const marketFilter = document.getElementById('marketFilterSelect').value;
     // NEW: Bet Source ('' = every team exactly as saved)
     const betSourceFilter = document.getElementById('tableBetSourceSelect')?.value || '';
@@ -19562,6 +19580,9 @@ function filterTeamsTable() {
         
         // Venue filter
         const matchesVenue = venueFilter === '' || team.venue === venueFilter;
+        
+        // 1X2 role filter (favourite / underdog / even prices)
+        const matchesRole = roleFilter === '' || ((teamOddsRole(team) || {}).role === roleFilter);
         
         // Market filter
         // the table filter now uses the 14 suggestion options: a team matches when its bet is that option
@@ -19715,7 +19736,7 @@ function filterTeamsTable() {
         const matchesOddsFilters = teamPassesOddsFilters(team, oddsFilterConfig) && teamPassesOddsMarketFilter(team, oddsMarketCfgs);
         
         // COMBINE ALL FILTERS - all conditions must be true
-        return matchesSearch && matchesCountry && matchesVenue && matchesMarket && 
+        return matchesSearch && matchesCountry && matchesVenue && matchesRole && matchesMarket && 
                matchesDate && matchesTime && matchesPosition && matchesPositionRange && 
                matchesPointDiff && matchesPointDiffRange && 
                matchesStatus && matchesOpponentPosition && matchesOddsFilters;
@@ -19784,6 +19805,7 @@ function resetTableFilters() {
     document.getElementById('tableSearchInput').value = '';
     clearCountryFilterMulti(false);
     document.getElementById('venueFilterSelect').value = '';
+    document.getElementById('roleFilterSelect').value = '';
     document.getElementById('marketFilterSelect').value = '';
     const tableBetSourceSelect = document.getElementById('tableBetSourceSelect');
     if (tableBetSourceSelect) tableBetSourceSelect.value = '';
@@ -22165,6 +22187,45 @@ function mbdRender() {
         return `<div class="mbd-group"><div class="mbd-group-head" data-g="${esc(g.key)}" onclick="mbdToggleGroup(this.dataset.g)"><span class="mbd-head-label ${mbdGroupAddedCount(g.items, addedIdx) ? 'mbd-added' : ''}" title="${esc(mbdAddedTitle(mbdGroupAddedCount(g.items, addedIdx), g.items.length))}">${open ? '▾' : '▸'} ${esc(g.label)} <b>(${g.items.length}${ticked ? `, ${ticked} ticked` : ''})</b></span><span class="mbd-head-btns"><button type="button" class="mbd-mini mbd-stand-btn ${mbdStandings[g.key] ? 'on' : ''}" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdToggleStandings(this.dataset.g)" title="Show this competition's standings table (2 API requests) - you can save it">📊</button><button type="button" class="mbd-mini" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdTickGroup(this.dataset.g)" title="Tick / untick every match shown in this competition">all</button></span></div>${mbdStandingsPanelHtml(g)}${rows}</div>`;
     }).join('');
     mbdUpdateBar();
+}
+// ---- 1X2 role of a table row: is the team the favourite or the underdog of its match? ----
+// Prices come from the saved odds snapshot of the match (newest), else from the day list the card was added from.
+function matchWinPrices(team) {
+    const id = team.fixtureDetails && team.fixtureDetails.match_id;
+    const sn = id && oddsSnapshots[id] && oddsSnapshots[id].p;
+    let h = sn ? parseFloat(sn.home_win) : NaN, a = sn ? parseFloat(sn.away_win) : NaN;
+    if (!(h > 1) || !(a > 1)) {
+        const o = team.nextFixture && team.nextFixture.odds;
+        if (o && !Array.isArray(o)) { h = parseFloat(o['1']); a = parseFloat(o['2']); }
+    }
+    return (h > 1 && a > 1) ? { home: h, away: a } : null;
+}
+function teamOddsRole(team) {       // { role: 'fav' | 'dog' | 'even', mine, theirs } or null when unknown
+    if (team.venue !== 'Home' && team.venue !== 'Away') return null;
+    const pr = matchWinPrices(team);
+    if (!pr) return null;
+    const mine = team.venue === 'Home' ? pr.home : pr.away, theirs = team.venue === 'Home' ? pr.away : pr.home;
+    return { role: mine < theirs ? 'fav' : mine > theirs ? 'dog' : 'even', mine, theirs };
+}
+// "1X2" column: the team's own win price with its role, and the other side's price
+function roleDisplay(team) {
+    const r = teamOddsRole(team);
+    if (!r) return '<span style="color:#6c757d;">-</span>';
+    const icon = r.role === 'fav' ? '⭐' : r.role === 'dog' ? '🐶' : '⚖️';
+    return `<span title="${r.role === 'fav' ? 'Favourite' : r.role === 'dog' ? 'Underdog' : 'Even prices'}">${icon} <strong>${r.mine.toFixed(2)}</strong> <small style="opacity:.7;">vs ${r.theirs.toFixed(2)}</small></span>`;
+}
+// how strong a favourite the team is: its share of the win chance from the 1 vs 2 prices (draw ignored), 0..1
+function roleSortValue(team) {
+    const r = teamOddsRole(team);
+    if (!r) return null;
+    const a = 1 / r.mine, b = 1 / r.theirs;
+    return a / (a + b);
+}
+function roleBadgeHtml(team) {
+    const r = teamOddsRole(team);
+    if (!r || r.role === 'even') return '';
+    const word = r.role === 'fav' ? 'Favourite' : 'Underdog';
+    return ` <span class="role-badge" title="${word}: wins at ${r.mine.toFixed(2)} against ${r.theirs.toFixed(2)} for the other side">${r.role === 'fav' ? '⭐' : '🐶'}</span>`;
 }
 // ---- which competitions already have their teams on the team cards (their header gets another colour) ----
 function mbdAddedIndex() {
