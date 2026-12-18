@@ -1643,6 +1643,7 @@
         .mkt-count { display: block; opacity: .65; position: sticky; bottom: 0; }
         .mbd-head-label.mbd-added { color: #198754; }
         body.dark-mode .mbd-head-label.mbd-added, .mbd-head-label.mbd-added.on-dark { color: #5ddc92; }
+        .mbd-comp { display: block; font-size: 11px; opacity: .7; font-weight: normal; text-decoration: underline dotted; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
         .mbd-head-btns { display: inline-flex; gap: 6px; flex-shrink: 0; align-items: center; }
         .mbd-stand-btn.on { background: #198754; border-color: #198754; color: #fff; }
         .mbd-stand { margin: 4px 2px 8px; padding: 8px; border: 1px solid rgba(128,128,128,.4); border-radius: 8px; font-size: 12px; }
@@ -3163,6 +3164,25 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                         </div>
                         <div class="mbd-row">
                             <input type="text" id="mbdSearch" placeholder="🔍 Competition or team (e.g. FA Cup)" oninput="mbdRender()" style="flex: 1 1 200px; padding: 8px;">
+                        </div>
+                        <div class="mbd-row">
+                            <label class="mbd-check">Sort:
+                                <select id="mbdSort" onchange="mbdRender()" style="padding: 6px; width: auto;" title="Order of the matches. The price sorts use the favourite's 1X2 price (the shorter of the home and away prices); matches without a price go last.">
+                                    <option value="time">competition A–Z, by time</option>
+                                    <option value="favshort">💰 price: shortest first</option>
+                                    <option value="favlong">💰 price: longest first</option>
+                                    <option value="mixshort">💰 all competitions mixed: shortest first</option>
+                                    <option value="mixlong">💰 all competitions mixed: longest first</option>
+                                </select>
+                            </label>
+                            <label class="mbd-check" id="mbdSortSideWrap" style="display: none;">Price of:
+                                <select id="mbdSortSide" onchange="mbdRender()" style="padding: 6px; width: auto;" title="Which 1X2 price the sort uses. This only affects the order - nothing is hidden, and it is separate from the Teams option used when adding cards.">
+                                    <option value="fav">the favourite</option>
+                                    <option value="dog">the underdog</option>
+                                    <option value="home">the home team</option>
+                                    <option value="away">the away team</option>
+                                </select>
+                            </label>
                         </div>
                         <div class="mbd-row">
                             <span class="mbd-check"><b>Show:</b></span>
@@ -22093,6 +22113,30 @@ function mbdVisibleMatches() {
         return true;
     });
 }
+const MBD_ALL_KEY = '__all__';     // key of the single group in the mixed (all competitions) price sort
+// the favourite's 1X2 price of a match: the shorter of the home and away prices (null without a price for both)
+function mbdFavPrice(m) {
+    const o = m && m.odds;
+    if (!o || Array.isArray(o)) return null;
+    const p1 = parseFloat(o['1']), p2 = parseFloat(o['2']);
+    return (p1 > 1 && p2 > 1) ? Math.min(p1, p2) : null;
+}
+// the 1X2 price the list is sorted by: the favourite's (shorter) or underdog's (longer) price, or the home / away team's own price
+const MBD_SORT_BASES = { fav: "favourite's", dog: "underdog's", home: "home team's", away: "away team's" };
+function mbdSortPrice(m, basis) {
+    const o = m && m.odds;
+    if (!o || Array.isArray(o)) return null;
+    const p1 = parseFloat(o['1']), p2 = parseFloat(o['2']);
+    if (basis === 'home') return p1 > 1 ? p1 : null;
+    if (basis === 'away') return p2 > 1 ? p2 : null;
+    if (!(p1 > 1) || !(p2 > 1)) return null;
+    return basis === 'dog' ? Math.max(p1, p2) : Math.min(p1, p2);
+}
+// the "Price of" choice only exists while a price sort is selected
+function mbdSyncSortSide() {
+    const wrap = document.getElementById('mbdSortSideWrap'), sort = document.getElementById('mbdSort');
+    if (wrap && sort) wrap.style.display = sort.value === 'time' ? 'none' : '';
+}
 function mbdGroups(list) {
     const groups = [];
     list.forEach(m => {
@@ -22101,6 +22145,27 @@ function mbdGroups(list) {
         if (!g) { g = { key, label: m.tournament.full_name || m.tournament.name, items: [] }; groups.push(g); }
         g.items.push(m);
     });
+    const mode = (document.getElementById('mbdSort') || {}).value || 'time';
+    const dir = (mode === 'favshort' || mode === 'mixshort') ? 1 : -1;
+    const basis = (document.getElementById('mbdSortSide') || {}).value || 'fav';
+    const cmp = (x, y) => {                       // by the chosen price; no price = last; ties by kick-off time
+        const a = mbdSortPrice(x, basis), b = mbdSortPrice(y, basis);
+        if (a === null || b === null) return a === b ? x.timestamp - y.timestamp : (a === null ? 1 : -1);
+        return (a - b) * dir || x.timestamp - y.timestamp;
+    };
+    if (mode === 'mixshort' || mode === 'mixlong') {
+        // ONE list in pure price order, whatever the competition (each row names its competition)
+        return list.length ? [{ key: MBD_ALL_KEY, label: `All competitions, by ${MBD_SORT_BASES[basis] || MBD_SORT_BASES.fav} price`, flat: true, items: list.slice().sort(cmp) }] : [];
+    }
+    if (mode === 'favshort' || mode === 'favlong') {
+        // matches by the favourite's price inside each competition; competitions by their best match; no price = last, ties by time
+        groups.forEach(g => g.items.sort(cmp));
+        return groups.sort((ga, gb) => {
+            const a = mbdSortPrice(ga.items[0], basis), b = mbdSortPrice(gb.items[0], basis);
+            if (a === null || b === null) return a === b ? ga.label.localeCompare(gb.label) : (a === null ? 1 : -1);
+            return (a - b) * dir || ga.label.localeCompare(gb.label);
+        });
+    }
     groups.forEach(g => g.items.sort((a, b) => a.timestamp - b.timestamp));
     return groups.sort((a, b) => a.label.localeCompare(b.label));
 }
@@ -22155,19 +22220,21 @@ function mbdSyncSideOptions() {
 }
 function mbdRender() {
     mbdSyncSideOptions();
+    mbdSyncSortSide();
     const list = document.getElementById('mbdList'), status = document.getElementById('mbdStatus');
     if (!list) return;
     if (!mbdFetchedDate) { list.innerHTML = ''; mbdUpdateBar(); return; }
     const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
     const visible = mbdVisibleMatches();
     const groups = mbdGroups(visible);
+    const compCount = new Set(visible.map(m => m.tournament.tournament_url || m.tournament.full_name)).size;     // real competitions (the mixed sort has one group)
     const searching = !!((document.getElementById('mbdSearch') || {}).value || '').trim();
     const kinds = { cup: 0, league: 0, friendly: 0 };
     mbdMatches.forEach(m => { kinds[mbdKind(m)]++; });
     const noOdds = mbdMatches.filter(m => !mbdHasOdds(m)).length;
     const states = { notStarted: 0, live: 0, finished: 0 };
     mbdMatches.forEach(m => { states[mbdStatusKind(m)]++; });
-    if (status) status.textContent = `${mbdFetchedDate}: ${mbdMatches.length} matches (${kinds.cup} cups / tournaments, ${kinds.league} league, ${kinds.friendly} friendlies; ${noOdds} without odds; ${states.notStarted} not started, ${states.live} live, ${states.finished} finished). Showing ${visible.length} in ${groups.length} competition${groups.length === 1 ? '' : 's'}.${mbdZoneNote}`;
+    if (status) status.textContent = `${mbdFetchedDate}: ${mbdMatches.length} matches (${kinds.cup} cups / tournaments, ${kinds.league} league, ${kinds.friendly} friendlies; ${noOdds} without odds; ${states.notStarted} not started, ${states.live} live, ${states.finished} finished). Showing ${visible.length} in ${compCount} competition${compCount === 1 ? '' : 's'}.${mbdZoneNote}`;
     if (!groups.length) {
         list.innerHTML = '<div class="mbd-empty">No matches fit the filters. Tick another type (cups, leagues, friendlies, without odds), tick another status (not started, live, finished), or search for another name.</div>';
         mbdUpdateBar(); return;
@@ -22181,10 +22248,10 @@ function mbdRender() {
             const st = mbdStatusText(m), od = mbdOddsText(m);
             return `<label class="mbd-row-match ${mbdSelection.has(m.match_id) ? 'mbd-picked' : ''}"><input type="checkbox" ${mbdSelection.has(m.match_id) ? 'checked' : ''} data-id="${esc(m.match_id)}" onchange="mbdToggle(this.dataset.id, this.checked)">
                 <span class="mbd-time">${esc(toAppTimeString(dt))}</span>
-                <span class="mbd-teams">${esc(m.home_team.name)} <small>vs</small> ${esc(m.away_team.name)}</span>
+                <span class="mbd-teams">${esc(m.home_team.name)} <small>vs</small> ${esc(m.away_team.name)}${g.flat ? `<small class="mbd-comp" data-mid="${esc(m.match_id)}" onclick="event.preventDefault(); mbdCompTap(this)" title="Double-tap to see this competition's standings with this fixture's teams banded">${esc(m.tournament.full_name || m.tournament.name)}</small>` : ''}</span>
                 ${st ? `<span class="mbd-chip">${esc(st)}</span>` : ''}${od ? `<small class="mbd-odds">${esc(od)}</small>` : ''}</label>`;
         }).join('') : '';
-        return `<div class="mbd-group"><div class="mbd-group-head" data-g="${esc(g.key)}" onclick="mbdToggleGroup(this.dataset.g)"><span class="mbd-head-label ${mbdGroupAddedCount(g.items, addedIdx) ? 'mbd-added' : ''}" title="${esc(mbdAddedTitle(mbdGroupAddedCount(g.items, addedIdx), g.items.length))}">${open ? '▾' : '▸'} ${esc(g.label)} <b>(${g.items.length}${ticked ? `, ${ticked} ticked` : ''})</b></span><span class="mbd-head-btns"><button type="button" class="mbd-mini mbd-stand-btn ${mbdStandings[g.key] ? 'on' : ''}" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdToggleStandings(this.dataset.g)" title="Show this competition's standings table (2 API requests) - you can save it">📊</button><button type="button" class="mbd-mini" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdTickGroup(this.dataset.g)" title="Tick / untick every match shown in this competition">all</button></span></div>${mbdStandingsPanelHtml(g)}${rows}</div>`;
+        return `<div class="mbd-group"><div class="mbd-group-head" data-g="${esc(g.key)}" onclick="mbdToggleGroup(this.dataset.g)"><span class="mbd-head-label ${!g.flat && mbdGroupAddedCount(g.items, addedIdx) ? 'mbd-added' : ''}" title="${esc(mbdAddedTitle(mbdGroupAddedCount(g.items, addedIdx), g.items.length))}">${open ? '▾' : '▸'} ${esc(g.label)} <b>(${g.items.length}${ticked ? `, ${ticked} ticked` : ''})</b></span><span class="mbd-head-btns">${g.flat ? '' : `<button type="button" class="mbd-mini mbd-stand-btn ${mbdStandings[g.key] ? 'on' : ''}" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdToggleStandings(this.dataset.g)" title="Show this competition's standings table (2 API requests) - you can save it">📊</button>`}<button type="button" class="mbd-mini" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdTickGroup(this.dataset.g)" title="Tick / untick every match shown in this competition">all</button></span></div>${mbdStandingsPanelHtml(g)}${rows}</div>`;
     }).join('');
     mbdUpdateBar();
 }
@@ -22273,6 +22340,83 @@ function mbdMarkAddedGroups() {
         span.classList.toggle('mbd-added', n > 0);
         span.title = mbdAddedTitle(n, arr.length);
     });
+}
+// ---- double-tap a competition name in the flat list: standings in the league-table popup, fixture teams banded ----
+let mbdLastCompTap = { id: '', t: 0 };
+const mbdPopupStandings = {};       // competition key -> loaded standings state (kept apart from the Saved Tables)
+function mbdCompTap(el) {
+    const id = el.dataset.mid, now = Date.now();
+    if (mbdLastCompTap.id === id && now - mbdLastCompTap.t < 450) { mbdLastCompTap = { id: '', t: 0 }; mbdShowCompStandings(id); return; }
+    mbdLastCompTap = { id, t: now };
+}
+function mbdOpenLeaguePopup(title, html) {
+    const popup = document.getElementById('leagueTablePopup');
+    document.getElementById('leagueTablePopupTitle').textContent = title;
+    document.getElementById('leagueTableContent').innerHTML = html;
+    currentLeagueTablePopupContext = null;                        // not an API-table popup: no Overall/Home/Away tabs
+    popup.classList.remove('hidden');
+    popup.onclick = ev => { if (ev.target === popup) closeLeagueTablePopup(); };
+    document.removeEventListener('keydown', handleLeagueTableEscapeKey);
+    document.addEventListener('keydown', handleLeagueTableEscapeKey);
+}
+function mbdStandingsPopupHtml(m, p, key) {
+    const esc = x => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    if (!p || p.state === 'loading') return '<div class="alert alert-info">⏳ Fetching standings…</div>';
+    if (p.state === 'none') return `<div class="alert alert-info">ℹ️ ${esc(p.msg || 'No standings table is available for this competition.')}</div>`;
+    if (p.state === 'error') return `<div class="alert alert-warning">⚠️ ${esc(p.msg || 'Could not load the standings.')} <button type="button" class="btn btn-secondary btn-small" onclick="mbdShowCompStandings('${esc(m.match_id)}', true)">Retry</button></div>`;
+    const norm = x => String(x || '').trim().toLowerCase();
+    const hId = m.home_team.team_id, aId = m.away_team.team_id, hN = norm(m.home_team.name), aN = norm(m.away_team.name);
+    const band = t => {
+        if ((hId && t.team_id && hId === t.team_id) || norm(t.name) === hN) return 'league-row-home';
+        if ((aId && t.team_id && aId === t.team_id) || norm(t.name) === aN) return 'league-row-away';
+        return '';
+    };
+    let homeSeen = false, awaySeen = false;
+    const rows = p.standings.map((t, i) => {
+        const gf = String(t.goals || '').split(':');
+        const gd = t.goal_difference != null ? t.goal_difference : (gf.length === 2 ? Number(gf[0]) - Number(gf[1]) : '');
+        const b = band(t); if (b === 'league-row-home') homeSeen = true; if (b === 'league-row-away') awaySeen = true;
+        return `<tr class="${b}"><td>${esc(t.rank || t.position || i + 1)}</td><td class="team-name-cell"><span class="team-name">${esc(t.name)}</span></td><td>${esc(t.matches_played)}</td><td>${esc(t.wins)}</td><td>${esc(t.draws)}</td><td>${esc(t.losses)}</td><td>${esc(gd)}</td><td><strong>${esc(t.points)}</strong></td></tr>`;
+    }).join('');
+    const legend = `<div class="league-table-banding-legend"><span><span class="legend-swatch home-swatch"></span>🏠 ${esc(m.home_team.name)}${homeSeen ? '' : ' (not in this table)'}</span><span><span class="legend-swatch away-swatch"></span>✈️ ${esc(m.away_team.name)}${awaySeen ? '' : ' (not in this table)'}</span></div>`;
+    const saved = mbdIsStandingsSaved(p);
+    return `<div class="table-container"><table class="league-table-popup-content"><thead><tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th></tr></thead><tbody>${rows}</tbody></table></div>
+        ${legend}
+        <div style="margin-top:10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;"><button type="button" class="btn btn-primary btn-small" onclick="mbdSaveStandingsFromPopup('${esc(m.match_id)}')">${saved ? '💾 Update saved table' : '💾 Save table'}</button>${saved ? '<small>✅ already in Saved Tables</small>' : '<small>Not saved yet - saving also lets you add this competition\'s league matches as cards.</small>'}</div>`;
+}
+async function mbdShowCompStandings(matchId, force) {
+    const m = mbdMatches.find(x => x.match_id === matchId);
+    if (!m) return;
+    const key = m.tournament.tournament_url || m.tournament.full_name;
+    const info = mbdGroupInfo(key);
+    const title = `${mbdStandingsDisplayName(info)} - Standings`;
+    if (!force && mbdPopupStandings[key] && mbdPopupStandings[key].state === 'ok') { mbdOpenLeaguePopup(title, mbdStandingsPopupHtml(m, mbdPopupStandings[key], key)); mbdScrollBanded(); return; }
+    mbdOpenLeaguePopup(title, mbdStandingsPopupHtml(m, { state: 'loading' }, key));
+    const had = mbdStandings[key];
+    await mbdLoadStandings(key, !!force);             // fetches (2 requests) or reuses a stored table; fills mbdStandings[key]
+    const p = Object.assign({}, mbdStandings[key]);
+    if (had) mbdStandings[key] = had; else delete mbdStandings[key];      // the list keeps its own panels as they were
+    mbdPopupStandings[key] = p;
+    mbdRender();
+    mbdOpenLeaguePopup(title, mbdStandingsPopupHtml(m, p, key));
+    mbdScrollBanded();
+}
+function mbdScrollBanded() {
+    setTimeout(() => { const r = document.querySelector('#leagueTableContent tr.league-row-home, #leagueTableContent tr.league-row-away'); if (r && r.scrollIntoView) r.scrollIntoView({ block: 'center' }); }, 50);
+}
+function mbdSaveStandingsFromPopup(matchId) {
+    const m = mbdMatches.find(x => x.match_id === matchId);
+    if (!m) return;
+    const key = m.tournament.tournament_url || m.tournament.full_name;
+    const p = mbdPopupStandings[key];
+    if (!p || p.state !== 'ok') return;
+    const had = mbdStandings[key];
+    mbdStandings[key] = p;                            // mbdSaveStandings works on the list's state for that competition
+    mbdSaveStandings(key);
+    if (had) mbdStandings[key] = had; else delete mbdStandings[key];
+    mbdRender();
+    document.getElementById('leagueTableContent').innerHTML = mbdStandingsPopupHtml(m, p, key);
+    mbdScrollBanded();
 }
 // ---- per-competition standings (fetch, preview, save to Saved Tables) ------------------------------------
 const mbdNoTable = new Set();   // competitions the API has no standings for (so they never block adding)
@@ -22382,7 +22526,7 @@ function mbdToggle(id, checked) {
     mbdUpdateBar();
 }
 function mbdTickGroup(key) {
-    const items = mbdVisibleMatches().filter(m => (m.tournament.tournament_url || m.tournament.full_name) === key);
+    const items = mbdVisibleMatches().filter(m => key === MBD_ALL_KEY || (m.tournament.tournament_url || m.tournament.full_name) === key);
     const all = items.every(m => mbdSelection.has(m.match_id));
     items.forEach(m => { if (all) mbdSelection.delete(m.match_id); else mbdSelection.add(m.match_id); });
     mbdOpenGroups.add(key);
