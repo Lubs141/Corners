@@ -3176,13 +3176,21 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                                 </select>
                             </label>
                             <label class="mbd-check" id="mbdSortSideWrap" style="display: none;">Price of:
-                                <select id="mbdSortSide" onchange="mbdRender()" style="padding: 6px; width: auto;" title="Which 1X2 price the sort uses. This only affects the order - nothing is hidden, and it is separate from the Teams option used when adding cards.">
+                                <select id="mbdSortSide" onchange="mbdRender()" style="padding: 6px; width: auto;" title="Which 1X2 price the sort uses (and the price range next to it applies to). Separate from the Teams option used when adding cards.">
                                     <option value="fav">the favourite</option>
                                     <option value="dog">the underdog</option>
                                     <option value="home">the home team</option>
                                     <option value="away">the away team</option>
+                                    <option value="draw">the draw (X)</option>
+                                    <option value="all">all odds (1, X, 2)</option>
                                 </select>
                             </label>
+                            <span id="mbdSortRangeWrap" style="display: none;" title="Keep only matches whose chosen price is inside this range. Leave both boxes empty for the whole list.">
+                                <input type="number" id="mbdOddsMin" min="1" step="0.01" placeholder="from" oninput="mbdRender()" style="width: 76px; padding: 6px;">
+                                <span>to</span>
+                                <input type="number" id="mbdOddsMax" min="1" step="0.01" placeholder="up to" oninput="mbdRender()" style="width: 76px; padding: 6px;">
+                                <button type="button" class="mbd-mini" onclick="mbdClearOddsRange()" title="Clear the price range">✕</button>
+                            </span>
                         </div>
                         <div class="mbd-row">
                             <span class="mbd-check"><b>Show:</b></span>
@@ -22102,9 +22110,11 @@ function mbdVisibleMatches() {
     const incStatus = { notStarted: (document.getElementById('mbdIncNotStarted') || { checked: true }).checked, live: (document.getElementById('mbdIncLive') || { checked: true }).checked, finished: (document.getElementById('mbdIncFinished') || { checked: false }).checked };
     const incNoOdds = (document.getElementById('mbdIncNoOdds') || { checked: true }).checked;
     const q = ((document.getElementById('mbdSearch') || {}).value || '').toLowerCase().trim();
+    const oddsR = mbdOddsRange();
     return mbdMatches.filter(m => {
         if (!inc[mbdKind(m)]) return false;
         if (!incNoOdds && !mbdHasOdds(m)) return false;
+        if (!mbdOddsPass(m, oddsR)) return false;
         if (!incStatus[mbdStatusKind(m)]) return false;
         if (q) {
             const hay = `${m.tournament.full_name || ''} ${m.tournament.name || ''} ${m.home_team.name} ${m.away_team.name}`.toLowerCase();
@@ -22112,6 +22122,28 @@ function mbdVisibleMatches() {
         }
         return true;
     });
+}
+// ---- price range filter: belongs to the price sort - it applies to the "Price of" choice, only while a price sort is selected ----
+function mbdOddsRange() {
+    const sortOn = ((document.getElementById('mbdSort') || {}).value || 'time') !== 'time';
+    const lo = parseFloat((document.getElementById('mbdOddsMin') || {}).value), hi = parseFloat((document.getElementById('mbdOddsMax') || {}).value);
+    const basis = (document.getElementById('mbdSortSide') || {}).value || 'fav';
+    return { lo: isNaN(lo) ? -Infinity : lo, hi: isNaN(hi) ? Infinity : hi, on: sortOn && (!isNaN(lo) || !isNaN(hi)), basis };
+}
+function mbdOddsPass(m, R) {
+    if (!R.on) return true;
+    return mbdSortPrice(m, R.basis, R) !== null;       // the chosen price exists and is inside the range
+}
+function mbdRangeNote() {
+    const R = mbdOddsRange();
+    if (!R.on) return '';
+    const f = v => Number(v).toFixed(2);
+    const span = R.lo > -Infinity && R.hi < Infinity ? `${f(R.lo)}–${f(R.hi)}` : R.lo > -Infinity ? `from ${f(R.lo)}` : `up to ${f(R.hi)}`;
+    return ` Price filter: ${MBD_SORT_BASES[R.basis] || R.basis} price ${span}.`;
+}
+function mbdClearOddsRange() {
+    ['mbdOddsMin', 'mbdOddsMax'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+    mbdRender();
 }
 const MBD_ALL_KEY = '__all__';     // key of the single group in the mixed (all competitions) price sort
 // the favourite's 1X2 price of a match: the shorter of the home and away prices (null without a price for both)
@@ -22122,20 +22154,32 @@ function mbdFavPrice(m) {
     return (p1 > 1 && p2 > 1) ? Math.min(p1, p2) : null;
 }
 // the 1X2 price the list is sorted by: the favourite's (shorter) or underdog's (longer) price, or the home / away team's own price
-const MBD_SORT_BASES = { fav: "favourite's", dog: "underdog's", home: "home team's", away: "away team's" };
-function mbdSortPrice(m, basis) {
+const MBD_SORT_BASES = { fav: "favourite's", dog: "underdog's", home: "home team's", away: "away team's", draw: 'draw', all: 'shortest 1X2' };
+function mbdSortPrice(m, basis, R) {
     const o = m && m.odds;
     if (!o || Array.isArray(o)) return null;
-    const p1 = parseFloat(o['1']), p2 = parseFloat(o['2']);
-    if (basis === 'home') return p1 > 1 ? p1 : null;
-    if (basis === 'away') return p2 > 1 ? p2 : null;
-    if (!(p1 > 1) || !(p2 > 1)) return null;
-    return basis === 'dog' ? Math.max(p1, p2) : Math.min(p1, p2);
+    const p1 = parseFloat(o['1']), px = parseFloat(o['X']), p2 = parseFloat(o['2']);
+    const inR = v => !R || !R.on || (v >= R.lo && v <= R.hi);
+    let v = null;
+    if (basis === 'home') v = p1 > 1 ? p1 : null;
+    else if (basis === 'away') v = p2 > 1 ? p2 : null;
+    else if (basis === 'draw') v = px > 1 ? px : null;
+    else if (basis === 'all') {                                  // the shortest of 1 / X / 2 that is inside the range (all three when no range)
+        const ok = [p1, px, p2].filter(x => x > 1 && inR(x));
+        v = ok.length ? Math.min(...ok) : null;
+        return v;
+    } else {
+        if (!(p1 > 1) || !(p2 > 1)) return null;
+        v = basis === 'dog' ? Math.max(p1, p2) : Math.min(p1, p2);
+    }
+    return v !== null && inR(v) ? v : null;
 }
 // the "Price of" choice only exists while a price sort is selected
 function mbdSyncSortSide() {
     const wrap = document.getElementById('mbdSortSideWrap'), sort = document.getElementById('mbdSort');
     if (wrap && sort) wrap.style.display = sort.value === 'time' ? 'none' : '';
+    const rw = document.getElementById('mbdSortRangeWrap');
+    if (rw && sort) rw.style.display = sort.value === 'time' ? 'none' : '';
 }
 function mbdGroups(list) {
     const groups = [];
@@ -22147,9 +22191,9 @@ function mbdGroups(list) {
     });
     const mode = (document.getElementById('mbdSort') || {}).value || 'time';
     const dir = (mode === 'favshort' || mode === 'mixshort') ? 1 : -1;
-    const basis = (document.getElementById('mbdSortSide') || {}).value || 'fav';
+    const R = mbdOddsRange(), basis = R.basis;
     const cmp = (x, y) => {                       // by the chosen price; no price = last; ties by kick-off time
-        const a = mbdSortPrice(x, basis), b = mbdSortPrice(y, basis);
+        const a = mbdSortPrice(x, basis, R), b = mbdSortPrice(y, basis, R);
         if (a === null || b === null) return a === b ? x.timestamp - y.timestamp : (a === null ? 1 : -1);
         return (a - b) * dir || x.timestamp - y.timestamp;
     };
@@ -22161,7 +22205,7 @@ function mbdGroups(list) {
         // matches by the favourite's price inside each competition; competitions by their best match; no price = last, ties by time
         groups.forEach(g => g.items.sort(cmp));
         return groups.sort((ga, gb) => {
-            const a = mbdSortPrice(ga.items[0], basis), b = mbdSortPrice(gb.items[0], basis);
+            const a = mbdSortPrice(ga.items[0], basis, R), b = mbdSortPrice(gb.items[0], basis, R);
             if (a === null || b === null) return a === b ? ga.label.localeCompare(gb.label) : (a === null ? 1 : -1);
             return (a - b) * dir || ga.label.localeCompare(gb.label);
         });
@@ -22234,7 +22278,7 @@ function mbdRender() {
     const noOdds = mbdMatches.filter(m => !mbdHasOdds(m)).length;
     const states = { notStarted: 0, live: 0, finished: 0 };
     mbdMatches.forEach(m => { states[mbdStatusKind(m)]++; });
-    if (status) status.textContent = `${mbdFetchedDate}: ${mbdMatches.length} matches (${kinds.cup} cups / tournaments, ${kinds.league} league, ${kinds.friendly} friendlies; ${noOdds} without odds; ${states.notStarted} not started, ${states.live} live, ${states.finished} finished). Showing ${visible.length} in ${compCount} competition${compCount === 1 ? '' : 's'}.${mbdZoneNote}`;
+    if (status) status.textContent = `${mbdFetchedDate}: ${mbdMatches.length} matches (${kinds.cup} cups / tournaments, ${kinds.league} league, ${kinds.friendly} friendlies; ${noOdds} without odds; ${states.notStarted} not started, ${states.live} live, ${states.finished} finished). Showing ${visible.length} in ${compCount} competition${compCount === 1 ? '' : 's'}.${mbdRangeNote()}${mbdZoneNote}`;
     if (!groups.length) {
         list.innerHTML = '<div class="mbd-empty">No matches fit the filters. Tick another type (cups, leagues, friendlies, without odds), tick another status (not started, live, finished), or search for another name.</div>';
         mbdUpdateBar(); return;
