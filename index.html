@@ -1660,7 +1660,13 @@
         .mbd-time { font-weight: 700; min-width: 42px; }
         .mbd-teams small { opacity: .6; }
         .mbd-chip { font-size: 11px; padding: 1px 7px; border-radius: 9px; background: rgba(253,126,20,.2); }
-        .mbd-odds { opacity: .7; margin-left: auto; }
+        .mbd-odds { margin-left: auto; white-space: nowrap; }
+        .mbd-px i { font-style: normal; font-size: 10px; opacity: .6; border: 1px solid currentColor; border-radius: 4px; padding: 0 3px; margin-right: 3px; }
+        .mbd-px b { font-weight: 700; }
+        .mbd-px-fav b { color: #198754; } .mbd-px-dog b { color: #d9480f; } .mbd-px-draw b { color: #4263eb; } .mbd-px-even b { color: #b08900; }
+        body.dark-mode .mbd-px-fav b { color: #5ddc92; } body.dark-mode .mbd-px-dog b { color: #ffa94d; } body.dark-mode .mbd-px-draw b { color: #91a7ff; } body.dark-mode .mbd-px-even b { color: #ffd43b; }
+        .mbd-px-sep { opacity: .5; margin: 0 4px; }
+        .mbd-legend { font-size: 12px; opacity: .9; padding: 2px 0 6px; }
         .mbd-empty { padding: 10px; font-size: 13px; opacity: .8; }
         body.dark-mode .mbd-box { background: #16202e; border-color: #2b3849; }
         body.dark-mode .mbd-group-head { background: #16202e; }
@@ -3185,6 +3191,13 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                                     <option value="all">all odds (1, X, 2)</option>
                                 </select>
                             </label>
+                            <label class="mbd-check" id="mbdFavSideWrap" style="display: none;">Side:
+                                <select id="mbdFavSide" onchange="mbdRender()" style="padding: 6px; width: auto;" title="Which team of the match is the favourite / underdog: either side (every match), only matches where the home team is, or only matches where the away team is.">
+                                    <option value="either">either (home or away)</option>
+                                    <option value="home">home</option>
+                                    <option value="away">away</option>
+                                </select>
+                            </label>
                             <span id="mbdSortRangeWrap" style="display: none;" title="Keep only matches whose chosen price is inside this range. Leave both boxes empty for the whole list.">
                                 <input type="number" id="mbdOddsMin" min="1" step="0.01" placeholder="from" oninput="mbdRender()" style="width: 76px; padding: 6px;">
                                 <span>to</span>
@@ -3210,6 +3223,7 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                             <button type="button" class="btn btn-secondary btn-small" onclick="mbdFetch(true)" title="Fetch this date again from the API">🔄</button>
                         </div>
                         <div id="mbdStatus" class="mbd-status"></div>
+                        <div id="mbdLegend" class="mbd-legend" style="display: none;">Prices: <span class="mbd-px-fav"><b>favourite</b></span> · <span class="mbd-px-draw"><b>draw</b></span> · <span class="mbd-px-dog"><b>underdog</b></span> · <span class="mbd-px-even"><b>equal</b></span> &nbsp;(<i style="font-style:normal;border:1px solid currentColor;border-radius:4px;padding:0 3px;font-size:10px;">1</i> home, <i style="font-style:normal;border:1px solid currentColor;border-radius:4px;padding:0 3px;font-size:10px;">X</i> draw, <i style="font-style:normal;border:1px solid currentColor;border-radius:4px;padding:0 3px;font-size:10px;">2</i> away)</div>
                         <div id="mbdList" class="mbd-list"></div>
                         <div class="mbd-row">
                             <label class="mbd-check">Teams:
@@ -22050,6 +22064,24 @@ function mbdHasOdds(m) {                // the day list carries a 1X2 price summ
     const o = m.odds;
     return !!o && !Array.isArray(o) && !!(o['1'] || o['X'] || o['2']);
 }
+// 1X2 prices as markup: small bordered 1 / X / 2 labels, then the price in a colour that says what it is
+// (green = the favourite's price, orange = the underdog's, blue = the draw, amber = equal home / away prices)
+function mbdOddsHtml(m) {
+    const o = m.odds;
+    if (!o || (o['1'] === undefined && o[1] === undefined)) return '';
+    const e = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    const val = k => (o[k] !== undefined ? o[k] : '-');
+    const p1 = parseFloat(o['1']), p2 = parseFloat(o['2']);
+    let c1 = 'mbd-px-even', c2 = 'mbd-px-even', t1 = 'Home win price', t2 = 'Away win price';
+    if (p1 > 1 && p2 > 1 && p1 !== p2) {
+        const homeFav = p1 < p2;
+        c1 = homeFav ? 'mbd-px-fav' : 'mbd-px-dog'; c2 = homeFav ? 'mbd-px-dog' : 'mbd-px-fav';
+        t1 = homeFav ? 'Home win price - the favourite' : 'Home win price - the underdog';
+        t2 = homeFav ? 'Away win price - the underdog' : 'Away win price - the favourite';
+    }
+    const part = (lab, k, cls, title) => `<span class="mbd-px ${cls}" title="${e(title)}"><i>${lab}</i><b>${e(val(k))}</b></span>`;
+    return [part('1', '1', c1, t1), part('X', 'X', 'mbd-px-draw', 'Draw price'), part('2', '2', c2, t2)].join('<span class="mbd-px-sep">·</span>');
+}
 function mbdOddsText(m) {
     const o = m.odds;
     if (!o || (o['1'] === undefined && o[1] === undefined)) return '';
@@ -22128,18 +22160,25 @@ function mbdOddsRange() {
     const sortOn = ((document.getElementById('mbdSort') || {}).value || 'time') !== 'time';
     const lo = parseFloat((document.getElementById('mbdOddsMin') || {}).value), hi = parseFloat((document.getElementById('mbdOddsMax') || {}).value);
     const basis = (document.getElementById('mbdSortSide') || {}).value || 'fav';
-    return { lo: isNaN(lo) ? -Infinity : lo, hi: isNaN(hi) ? Infinity : hi, on: sortOn && (!isNaN(lo) || !isNaN(hi)), basis };
+    const side = (document.getElementById('mbdFavSide') || {}).value || 'either';
+    const sideOn = sortOn && (basis === 'fav' || basis === 'dog') && side !== 'either';       // home / away favourites (underdogs)
+    return { lo: isNaN(lo) ? -Infinity : lo, hi: isNaN(hi) ? Infinity : hi, on: sortOn && (!isNaN(lo) || !isNaN(hi)), basis, side, sideOn };
 }
 function mbdOddsPass(m, R) {
-    if (!R.on) return true;
+    if (!R.on && !R.sideOn) return true;
     return mbdSortPrice(m, R.basis, R) !== null;       // the chosen price exists and is inside the range
 }
 function mbdRangeNote() {
     const R = mbdOddsRange();
-    if (!R.on) return '';
+    if (!R.on && !R.sideOn) return '';
     const f = v => Number(v).toFixed(2);
-    const span = R.lo > -Infinity && R.hi < Infinity ? `${f(R.lo)}–${f(R.hi)}` : R.lo > -Infinity ? `from ${f(R.lo)}` : `up to ${f(R.hi)}`;
-    return ` Price filter: ${MBD_SORT_BASES[R.basis] || R.basis} price ${span}.`;
+    const parts = [];
+    if (R.sideOn) parts.push(`${R.side} ${R.basis === 'fav' ? 'favourites' : 'underdogs'} only`);
+    if (R.on) {
+        const span = R.lo > -Infinity && R.hi < Infinity ? `${f(R.lo)}–${f(R.hi)}` : R.lo > -Infinity ? `from ${f(R.lo)}` : `up to ${f(R.hi)}`;
+        parts.push(`${MBD_SORT_BASES[R.basis] || R.basis} price ${span}`);
+    }
+    return ` Price filter: ${parts.join(', ')}.`;
 }
 function mbdClearOddsRange() {
     ['mbdOddsMin', 'mbdOddsMax'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
@@ -22170,7 +22209,13 @@ function mbdSortPrice(m, basis, R) {
         return v;
     } else {
         if (!(p1 > 1) || !(p2 > 1)) return null;
-        v = basis === 'dog' ? Math.max(p1, p2) : Math.min(p1, p2);
+        if (R && R.sideOn) {                                     // only matches where the favourite (underdog) is the home / away team
+            if (p1 === p2) return null;                          // equal prices: no favourite, no underdog
+            const homeIsFav = p1 < p2;
+            const wantHomeAsFav = (basis === 'fav') === (R.side === 'home');
+            if (homeIsFav !== wantHomeAsFav) return null;
+            v = R.side === 'home' ? p1 : p2;
+        } else v = basis === 'dog' ? Math.max(p1, p2) : Math.min(p1, p2);
     }
     return v !== null && inR(v) ? v : null;
 }
@@ -22178,6 +22223,15 @@ function mbdSortPrice(m, basis, R) {
 function mbdSyncSortSide() {
     const wrap = document.getElementById('mbdSortSideWrap'), sort = document.getElementById('mbdSort');
     if (wrap && sort) wrap.style.display = sort.value === 'time' ? 'none' : '';
+    const bs = document.getElementById('mbdSortSide'), fw = document.getElementById('mbdFavSideWrap'), fs = document.getElementById('mbdFavSide');
+    if (fw && sort && bs) {
+        const show = sort.value !== 'time' && (bs.value === 'fav' || bs.value === 'dog');
+        fw.style.display = show ? '' : 'none';
+        if (show && fs) {                                         // wording follows the choice: home favourites / home underdogs
+            const noun = bs.value === 'fav' ? 'favourites' : 'underdogs';
+            fs.options[0].textContent = `either (home or away ${noun})`; fs.options[1].textContent = `home ${noun}`; fs.options[2].textContent = `away ${noun}`;
+        }
+    }
     const rw = document.getElementById('mbdSortRangeWrap');
     if (rw && sort) rw.style.display = sort.value === 'time' ? 'none' : '';
 }
@@ -22199,7 +22253,7 @@ function mbdGroups(list) {
     };
     if (mode === 'mixshort' || mode === 'mixlong') {
         // ONE list in pure price order, whatever the competition (each row names its competition)
-        return list.length ? [{ key: MBD_ALL_KEY, label: `All competitions, by ${MBD_SORT_BASES[basis] || MBD_SORT_BASES.fav} price`, flat: true, items: list.slice().sort(cmp) }] : [];
+        return list.length ? [{ key: MBD_ALL_KEY, label: `All competitions, by ${R.sideOn ? R.side + ' ' : ''}${MBD_SORT_BASES[basis] || MBD_SORT_BASES.fav} price`, flat: true, items: list.slice().sort(cmp) }] : [];
     }
     if (mode === 'favshort' || mode === 'favlong') {
         // matches by the favourite's price inside each competition; competitions by their best match; no price = last, ties by time
@@ -22263,6 +22317,7 @@ function mbdSyncSideOptions() {
     }
 }
 function mbdRender() {
+    const lg = document.getElementById('mbdLegend'); if (lg) lg.style.display = mbdMatches.length ? '' : 'none';
     mbdSyncSideOptions();
     mbdSyncSortSide();
     const list = document.getElementById('mbdList'), status = document.getElementById('mbdStatus');
@@ -22293,7 +22348,7 @@ function mbdRender() {
             return `<label class="mbd-row-match ${mbdSelection.has(m.match_id) ? 'mbd-picked' : ''}"><input type="checkbox" ${mbdSelection.has(m.match_id) ? 'checked' : ''} data-id="${esc(m.match_id)}" onchange="mbdToggle(this.dataset.id, this.checked)">
                 <span class="mbd-time">${esc(toAppTimeString(dt))}</span>
                 <span class="mbd-teams">${esc(m.home_team.name)} <small>vs</small> ${esc(m.away_team.name)}${g.flat ? `<small class="mbd-comp" data-mid="${esc(m.match_id)}" onclick="event.preventDefault(); mbdCompTap(this)" title="Double-tap to see this competition's standings with this fixture's teams banded">${esc(m.tournament.full_name || m.tournament.name)}</small>` : ''}</span>
-                ${st ? `<span class="mbd-chip">${esc(st)}</span>` : ''}${od ? `<small class="mbd-odds">${esc(od)}</small>` : ''}</label>`;
+                ${st ? `<span class="mbd-chip">${esc(st)}</span>` : ''}${od ? `<small class="mbd-odds">${mbdOddsHtml(m)}</small>` : ''}</label>`;
         }).join('') : '';
         return `<div class="mbd-group"><div class="mbd-group-head" data-g="${esc(g.key)}" onclick="mbdToggleGroup(this.dataset.g)"><span class="mbd-head-label ${!g.flat && mbdGroupAddedCount(g.items, addedIdx) ? 'mbd-added' : ''}" title="${esc(mbdAddedTitle(mbdGroupAddedCount(g.items, addedIdx), g.items.length))}">${open ? '▾' : '▸'} ${esc(g.label)} <b>(${g.items.length}${ticked ? `, ${ticked} ticked` : ''})</b></span><span class="mbd-head-btns">${g.flat ? '' : `<button type="button" class="mbd-mini mbd-stand-btn ${mbdStandings[g.key] ? 'on' : ''}" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdToggleStandings(this.dataset.g)" title="Show this competition's standings table (2 API requests) - you can save it">📊</button>`}<button type="button" class="mbd-mini" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdTickGroup(this.dataset.g)" title="Tick / untick every match shown in this competition">all</button></span></div>${mbdStandingsPanelHtml(g)}${rows}</div>`;
     }).join('');
