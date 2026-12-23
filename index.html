@@ -1644,6 +1644,14 @@
         .mbd-head-label.mbd-added { color: #198754; }
         body.dark-mode .mbd-head-label.mbd-added, .mbd-head-label.mbd-added.on-dark { color: #5ddc92; }
         .mbd-comp { display: block; font-size: 11px; opacity: .7; font-weight: normal; text-decoration: underline dotted; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+        .op-table { border-collapse: collapse; width: 100%; font-size: 12px; }
+        .op-table th, .op-table td { padding: 4px 6px; text-align: right; white-space: nowrap; border-bottom: 1px solid rgba(128,128,128,.25); }
+        .op-table th:first-child, .op-table td:first-child { text-align: left; font-weight: 700; }
+        .op-table tr.op-low td { opacity: .5; }
+        .op-table tr.op-total td { font-weight: 700; border-top: 2px solid rgba(128,128,128,.5); }
+        .op-pos { color: #198754; font-weight: 700; } .op-neg { color: #d9480f; font-weight: 700; }
+        body.dark-mode .op-pos { color: #5ddc92; } body.dark-mode .op-neg { color: #ffa94d; }
+        .op-pm { opacity: .6; font-weight: normal; font-size: 10px; }
         .mbd-head-btns { display: inline-flex; gap: 6px; flex-shrink: 0; align-items: center; }
         .mbd-stand-btn.on { background: #198754; border-color: #198754; color: #fff; }
         .mbd-stand { margin: 4px 2px 8px; padding: 8px; border: 1px solid rgba(128,128,128,.4); border-radius: 8px; font-size: 12px; }
@@ -3237,6 +3245,64 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                         <button type="button" class="btn btn-primary" id="mbdAddBtn" style="width: 100%;" onclick="mbdAddTicked()">✅ Add ticked matches as team cards (0)</button>
                     </div>
                 </div>
+
+                <details id="oddsPerfSection" style="margin: 12px 0; padding: 10px; border: 1px solid rgba(128,128,128,.4); border-radius: 10px;">
+                    <summary style="cursor: pointer; font-weight: 700; font-size: 1.05em;">📈 Odds Performance <small id="opStored" style="font-weight: normal; opacity: .75;"></small></summary>
+                    <div style="padding-top: 8px;">
+                        <small style="display:block; opacity:.8; padding-bottom: 8px;">How teams priced at a given 1X2 price actually did: how many were priced there, and how many won, drew and lost. It is built from finished matches of past days (1 API request per day, stored in your browser), so build some history first.</small>
+
+                        <div class="mbd-row"><b>History:</b>
+                            <label class="mbd-check">last <input type="number" id="opDays" min="1" max="120" value="30" style="width: 64px; padding: 6px;"> days</label>
+                            <label class="mbd-check">up to <input type="date" id="opTo" style="padding: 6px;"></label>
+                        </div>
+                        <div class="mbd-row">
+                            <button type="button" class="btn btn-primary btn-small" id="opBuildBtn" onclick="opBuildHistory()">⬇️ Fetch history</button>
+                            <button type="button" class="btn btn-secondary btn-small" onclick="opStop()">⏹ Stop</button>
+                            <label class="mbd-check" title="Fetch days that are already stored again"><input type="checkbox" id="opRefetch"> refetch stored days</label>
+                        </div>
+                        <div class="mbd-row">
+                            <label class="mbd-check">Check one date: <input type="date" id="opProbeDate" style="padding: 6px;"></label>
+                            <button type="button" class="btn btn-secondary btn-small" onclick="opProbe()" title="Fetches that day and shows what the API gives for finished matches (prices, scores). It is stored too.">🔍 Check</button>
+                            <button type="button" class="btn btn-secondary btn-small" onclick="opClearHistory()">🗑 Clear history</button>
+                        </div>
+                        <div id="opProgress" style="font-size: 13px; padding: 2px 0;"></div>
+                        <div id="opProbeOut" style="font-size: 12px;"></div>
+
+                        <hr style="opacity: .3; margin: 10px 0;">
+                        <div class="mbd-row"><b>Show:</b>
+                            <label class="mbd-check"><input type="radio" name="opMode" value="team" checked onchange="opRender()"> team price (1 / 2)</label>
+                            <label class="mbd-check"><input type="radio" name="opMode" value="draw" onchange="opRender()"> draw price (X)</label>
+                        </div>
+                        <div class="mbd-row"><b>Competitions:</b>
+                            <label class="mbd-check"><input type="checkbox" id="opKLeague" checked onchange="opRender()"> ⚽ league</label>
+                            <label class="mbd-check"><input type="checkbox" id="opKCup" checked onchange="opRender()"> 🏆 cups &amp; tournaments</label>
+                            <label class="mbd-check"><input type="checkbox" id="opKFriendly" onchange="opRender()"> 🤝 friendlies</label>
+                        </div>
+                        <div class="mbd-row">
+                            <input type="text" id="opSearch" placeholder="🔍 competition or team" oninput="opRender()" style="flex: 1 1 160px; padding: 6px;">
+                            <label class="mbd-check">from <input type="date" id="opFrom" onchange="opRender()" style="padding: 6px;"></label>
+                            <label class="mbd-check">to <input type="date" id="opUntil" onchange="opRender()" style="padding: 6px;"></label>
+                        </div>
+                        <div class="mbd-row" id="opTeamFilters">
+                            <label class="mbd-check">Side: <select id="opSide" onchange="opRender()" style="padding: 6px; width: auto;"><option value="either">either</option><option value="home">home teams</option><option value="away">away teams</option></select></label>
+                            <label class="mbd-check">Role: <select id="opRole" onchange="opRender()" style="padding: 6px; width: auto;"><option value="any">any</option><option value="fav">favourites</option><option value="dog">underdogs</option></select></label>
+                        </div>
+                        <div class="mbd-row">
+                            <label class="mbd-check">Price bands: <select id="opBand" onchange="opRender()" style="padding: 6px; width: auto;"><option value="0.05">0.05</option><option value="0.1" selected>0.10</option><option value="0.2">0.20</option><option value="0.5">0.50</option><option value="1">1.00</option></select></label>
+                            <label class="mbd-check" title="Bands with fewer teams than this are greyed out (too few matches to trust)">min sample <input type="number" id="opMinN" min="1" value="20" oninput="opRender()" style="width: 64px; padding: 6px;"></label>
+                        </div>
+                        <div id="opSummary" style="font-size: 13px; padding: 4px 0;"></div>
+                        <div id="opResult" style="overflow-x: auto; max-width: 100%;"></div>
+
+                        <hr style="opacity: .3; margin: 10px 0;">
+                        <div class="mbd-row"><b>🔎 One price:</b>
+                            <input type="number" id="opLookPrice" min="1" step="0.01" placeholder="e.g. 1.85" oninput="opLookup()" style="width: 90px; padding: 6px;">
+                            <label class="mbd-check">±<input type="number" id="opLookTol" min="0" step="0.01" value="0.02" oninput="opLookup()" style="width: 70px; padding: 6px;"></label>
+                            <small style="opacity:.75;">uses the filters above</small>
+                        </div>
+                        <div id="opLookResult" style="font-size: 13px;"></div>
+                    </div>
+                </details>
 
                 
                 <!-- Manual Input Section (default) -->
@@ -22440,6 +22506,256 @@ function mbdMarkAddedGroups() {
         span.title = mbdAddedTitle(n, arr.length);
     });
 }
+// ================= Odds Performance: how teams priced at a given 1X2 price actually did =================
+const OP_DB = 'soccer_betting_odds_perf_v1';
+let opMem = { matches: new Map(), dates: new Map() }, opUseMem = false, opDbPromise = null, opAllCache = null, opRunning = false, opStopFlag = false;
+const opSleep = ms => new Promise(r => setTimeout(r, ms));
+function opDb() {
+    if (opDbPromise) return opDbPromise;
+    opDbPromise = new Promise((resolve, reject) => {
+        try {
+            const rq = indexedDB.open(OP_DB, 1);
+            rq.onupgradeneeded = () => {
+                const db = rq.result;
+                if (!db.objectStoreNames.contains('matches')) { const st = db.createObjectStore('matches', { keyPath: 'id' }); st.createIndex('d', 'd'); }
+                if (!db.objectStoreNames.contains('dates')) db.createObjectStore('dates', { keyPath: 'd' });
+            };
+            rq.onsuccess = () => resolve(rq.result);
+            rq.onerror = () => reject(rq.error);
+        } catch (e) { reject(e); }
+    }).catch(() => { opUseMem = true; return null; });          // no IndexedDB (private mode ...): keep the history in memory for this session
+    return opDbPromise;
+}
+function opReq(rq) { return new Promise((res, rej) => { rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); }); }
+async function opPutMatches(recs) {
+    opAllCache = null;
+    const db = await opDb();
+    if (!db) { recs.forEach(r => opMem.matches.set(r.id, r)); return; }
+    await new Promise((res, rej) => { const tx = db.transaction('matches', 'readwrite'); const st = tx.objectStore('matches'); recs.forEach(r => st.put(r)); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+}
+async function opPutDate(rec) {
+    const db = await opDb();
+    if (!db) { opMem.dates.set(rec.d, rec); return; }
+    await opReq(db.transaction('dates', 'readwrite').objectStore('dates').put(rec));
+}
+async function opGetAll() {
+    if (opAllCache) return opAllCache;
+    const db = await opDb();
+    opAllCache = db ? await opReq(db.transaction('matches').objectStore('matches').getAll()) : [...opMem.matches.values()];
+    return opAllCache;
+}
+async function opGetDates() {
+    const db = await opDb();
+    const list = db ? await opReq(db.transaction('dates').objectStore('dates').getAll()) : [...opMem.dates.values()];
+    return new Map(list.map(x => [x.d, x]));
+}
+async function opClearHistory() {
+    if (!confirm('Delete all stored odds history? It can be fetched again (1 API request per day).')) return;
+    opAllCache = null;
+    const db = await opDb();
+    if (!db) { opMem = { matches: new Map(), dates: new Map() }; }
+    else await new Promise((res, rej) => { const tx = db.transaction(['matches', 'dates'], 'readwrite'); tx.objectStore('matches').clear(); tx.objectStore('dates').clear(); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+    document.getElementById('opProbeOut').innerHTML = ''; document.getElementById('opProgress').textContent = '';
+    await opRefreshStored(); await opRender();
+}
+// one compact record per finished, priced match (null when it can't be used)
+function opRecord(m, date) {
+    const st = m.match_status || {}, sc = m.scores, o = m.odds;
+    if (!st.is_finished || !sc || sc.home === null || sc.home === undefined || sc.away === null || sc.away === undefined) return null;
+    const hs = Number(sc.home), as = Number(sc.away);
+    if (!isFinite(hs) || !isFinite(as) || !o || Array.isArray(o)) return null;
+    const p1 = parseFloat(o['1']), px = parseFloat(o['X']), p2 = parseFloat(o['2']);
+    if (!(p1 > 1) || !(p2 > 1)) return null;
+    const t = m.tournament || {};
+    return { id: m.match_id, d: date, c: t.tournament_url || t.full_name || '', n: `${t.country_name ? t.country_name + ' - ' : ''}${t.name || t.full_name || ''}`, k: mbdKind(m),
+        h: m.home_team.name, a: m.away_team.name, p1, px: px > 1 ? px : 0, p2, hs, as };
+}
+// the day list for one date (same request, time zones and flattening as the fixtures picker); reuses what the picker already fetched
+async function opFetchDay(date) {
+    if (mbdCache[date]) return mbdCache[date];
+    let remembered = ''; try { remembered = localStorage.getItem(MBD_TZ_KEY) || ''; } catch (e) { /* ignore */ }
+    const zones = [remembered, 'Africa/Nairobi', 'Europe/Istanbul', APP_TIME_ZONE, 'Europe/Berlin'].filter((z, i, a) => z && a.indexOf(z) === i);
+    let response = null, usedZone = '';
+    for (const tz of zones) {
+        for (let attempt = 0; attempt < 3; attempt++) {
+            response = await apiFetch(`${API_BASE_URL}/matches/list-by-date?sport_id=1&date=${encodeURIComponent(date)}&timezone=${encodeURIComponent(tz)}`, { method: 'GET', headers: API_HEADERS });
+            if (response.status !== 429) break;
+            await opSleep(2500 * (attempt + 1));               // rate limit: wait and try again
+        }
+        if (response.ok) { usedZone = tz; break; }
+        if (response.status !== 400 && response.status !== 422) break;
+    }
+    if (!response.ok) { const e = new Error(response.status === 429 ? 'API rate limit reached' : `request failed (${response.status})`); e.status = response.status; throw e; }
+    try { localStorage.setItem(MBD_TZ_KEY, usedZone); } catch (e) { /* ignore */ }
+    const flat = v2FlattenMatchGroups(await response.json());
+    if (!Array.isArray(flat)) throw new Error('unexpected response from the API');
+    const sameOffset = usedZone !== 'Europe/Berlin';
+    return flat.filter(m => m && m.match_id && m.home_team && m.away_team && (sameOffset || toLocalDateString(new Date(m.timestamp * 1000)) === date));
+}
+function opYesterday() { const d = new Date(); d.setDate(d.getDate() - 1); return toLocalDateString(d); }
+function opDatesBack(end, n) { const out = []; const d = new Date(end + 'T12:00:00'); for (let i = 0; i < n; i++) { out.push(toLocalDateString(d)); d.setDate(d.getDate() - 1); } return out; }
+async function opRefreshStored() {
+    const el = document.getElementById('opStored'); if (!el) return;
+    const all = await opGetAll(), dates = await opGetDates();
+    const ds = [...dates.keys()].sort();
+    el.textContent = all.length ? `· ${all.length.toLocaleString()} matches stored, ${ds.length} day${ds.length === 1 ? '' : 's'}${ds.length ? ` (${ds[0]} → ${ds[ds.length - 1]})` : ''}` : '· no history yet';
+}
+function opStop() { opStopFlag = true; }
+async function opBuildHistory() {
+    if (opRunning) return;
+    if (!isApiModeEnabled()) { showAlert(apiOffMsg('Turn on "Use API Data Source" to fetch history.'), 'warning'); return; }
+    const prog = document.getElementById('opProgress'), btn = document.getElementById('opBuildBtn');
+    const days = Math.max(1, Math.min(120, parseInt((document.getElementById('opDays') || {}).value) || 30));
+    const end = (document.getElementById('opTo') || {}).value || opYesterday();
+    const refetch = !!(document.getElementById('opRefetch') || {}).checked;
+    const stored = await opGetDates();
+    const todo = opDatesBack(end, days).filter(d => refetch || !stored.has(d));
+    if (!todo.length) { prog.textContent = `All ${days} days up to ${end} are already stored.`; return; }
+    opRunning = true; opStopFlag = false; if (btn) btn.disabled = true;
+    const today = toLocalDateString(new Date());
+    let done = 0, added = 0, problem = '';
+    for (const d of todo) {
+        if (opStopFlag) break;
+        prog.textContent = `⏳ ${d} (${done + 1} of ${todo.length})… ${added.toLocaleString()} usable matches so far`;
+        try {
+            const flat = await opFetchDay(d);
+            const recs = flat.map(m => opRecord(m, d)).filter(Boolean);
+            await opPutMatches(recs);
+            if (d < today) await opPutDate({ d, total: flat.length, kept: recs.length, at: Date.now() });   // today is still being played: not complete, so not marked
+            added += recs.length;
+        } catch (e) { problem = `${d}: ${e.message}`; break; }
+        done++;
+        await opSleep(350);
+    }
+    opRunning = false; if (btn) btn.disabled = false;
+    prog.textContent = problem ? `⚠️ Stopped at ${problem}. ${done} day${done === 1 ? '' : 's'} saved - run it again to continue (stored days are skipped).`
+        : opStopFlag ? `⏹ Stopped after ${done} of ${todo.length} days (${added.toLocaleString()} usable matches).` : `✅ ${done} day${done === 1 ? '' : 's'} fetched, ${added.toLocaleString()} usable matches added.`;
+    await opRefreshStored(); await opRender();
+}
+// fetch one date and show what the API gives for finished matches (so you can see the data is really there)
+async function opProbe() {
+    if (!isApiModeEnabled()) { showAlert(apiOffMsg('Turn on "Use API Data Source" to check a date.'), 'warning'); return; }
+    const date = (document.getElementById('opProbeDate') || {}).value || opYesterday();
+    const out = document.getElementById('opProbeOut');
+    out.textContent = `⏳ Fetching ${date}…`;
+    try {
+        const flat = await opFetchDay(date);
+        const fin = flat.filter(m => (m.match_status || {}).is_finished);
+        const withScore = fin.filter(m => m.scores && m.scores.home !== null && m.scores.home !== undefined);
+        const priced = fin.filter(m => mbdHasOdds(m));
+        const recs = flat.map(m => opRecord(m, date)).filter(Boolean);
+        await opPutMatches(recs);
+        if (date < toLocalDateString(new Date())) await opPutDate({ d: date, total: flat.length, kept: recs.length, at: Date.now() });
+        const esc = x => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+        const sample = recs.slice(0, 3).map(r => `${esc(r.h)} ${r.hs}-${r.as} ${esc(r.a)} · 1 ${r.p1} / X ${r.px || '-'} / 2 ${r.p2} · ${esc(r.n)}`).join('<br>');
+        out.innerHTML = `<b>${date}</b>: ${flat.length} matches, ${fin.length} finished, ${withScore.length} with a score, ${priced.length} with 1X2 prices → <b>${recs.length} usable</b> (stored).`
+            + (recs.length ? `<br><span style="opacity:.8;">e.g.<br>${sample}</span>` : `<br>⚠️ No finished match with both a score and 1X2 prices on this date. ${fin.length && !priced.length ? 'Finished matches carry no prices here, so history cannot be built from this API for past days.' : ''}`);
+        await opRefreshStored(); await opRender();
+    } catch (e) { out.textContent = `Could not fetch ${date}: ${e.message}`; }
+}
+
+// ---- analysis (pure functions: records + filters -> numbers) ----
+function opFilters() {
+    const g = id => document.getElementById(id);
+    const kinds = new Set(); if (g('opKLeague').checked) kinds.add('league'); if (g('opKCup').checked) kinds.add('cup'); if (g('opKFriendly').checked) kinds.add('friendly');
+    return { kinds, q: g('opSearch').value, from: g('opFrom').value, to: g('opUntil').value, side: g('opSide').value, role: g('opRole').value,
+        step: parseFloat(g('opBand').value) || 0.1, minN: Math.max(1, parseInt(g('opMinN').value) || 20),
+        mode: (document.querySelector('input[name="opMode"]:checked') || {}).value || 'team' };
+}
+function opSelect(records, f) {
+    const q = (f.q || '').toLowerCase().trim();
+    return records.filter(r => f.kinds.has(r.k) && (!q || r.n.toLowerCase().includes(q) || r.h.toLowerCase().includes(q) || r.a.toLowerCase().includes(q)) && (!f.from || r.d >= f.from) && (!f.to || r.d <= f.to));
+}
+function opObservations(records, f) {
+    const obs = [];
+    for (const r of opSelect(records, f)) {
+        const sum = 1 / r.p1 + 1 / r.p2 + (r.px > 1 ? 1 / r.px : 0), goals = r.hs + r.as, btts = r.hs > 0 && r.as > 0;
+        const mk = (side, price, gf, ga, other) => ({ r, side, price, res: gf > ga ? 'W' : gf === ga ? 'D' : 'L', role: price < other ? 'fav' : price > other ? 'dog' : 'even', imp: (1 / price) / sum, goals, btts });
+        if (f.side !== 'away') obs.push(mk('home', r.p1, r.hs, r.as, r.p2));
+        if (f.side !== 'home') obs.push(mk('away', r.p2, r.as, r.hs, r.p1));
+    }
+    return f.role === 'any' ? obs : obs.filter(o => o.role === f.role);
+}
+function opBandOf(price, step) { return price >= 10 ? -1 : Math.floor((price - 1) / step + 1e-9); }
+function opBandLabel(i, step) { if (i < 0) return '10.00+'; const lo = 1 + i * step; return `${lo.toFixed(2)}–${(lo + step - 0.01).toFixed(2)}`; }
+function opWilson(w, n) { if (!n) return [0, 0]; const z = 1.96, p = w / n, d = 1 + z * z / n, c = (p + z * z / (2 * n)) / d, h = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d; return [c - h, c + h]; }
+function opAggregateTeams(obs, step) {
+    const map = new Map();
+    const blank = i => ({ i, label: opBandLabel(i, step), n: 0, w: 0, d: 0, l: 0, imp: 0, profit: 0, goals: 0, o25: 0, btts: 0 });
+    const add = (row, o) => { row.n++; row[o.res.toLowerCase()]++; row.imp += o.imp; row.profit += o.res === 'W' ? o.price - 1 : -1; row.goals += o.goals; if (o.goals > 2.5) row.o25++; if (o.btts) row.btts++; };
+    const total = blank(-2); total.label = 'All';
+    obs.forEach(o => { const i = opBandOf(o.price, step); if (!map.has(i)) map.set(i, blank(i)); add(map.get(i), o); add(total, o); });
+    const rows = [...map.values()].sort((a, b) => (a.i < 0 ? 1e9 : a.i) - (b.i < 0 ? 1e9 : b.i));
+    return { rows, total };
+}
+function opAggregateDraws(records, f) {
+    const map = new Map(), step = f.step;
+    const blank = i => ({ i, label: opBandLabel(i, step), n: 0, d: 0, imp: 0, profit: 0, goals: 0, o25: 0, btts: 0 });
+    const total = blank(-2); total.label = 'All';
+    const add = (row, r, sum) => { const draw = r.hs === r.as; row.n++; if (draw) row.d++; row.imp += (1 / r.px) / sum; row.profit += draw ? r.px - 1 : -1; row.goals += r.hs + r.as; if (r.hs + r.as > 2.5) row.o25++; if (r.hs > 0 && r.as > 0) row.btts++; };
+    opSelect(records, f).filter(r => r.px > 1).forEach(r => { const sum = 1 / r.p1 + 1 / r.px + 1 / r.p2, i = opBandOf(r.px, step); if (!map.has(i)) map.set(i, blank(i)); add(map.get(i), r, sum); add(total, r, sum); });
+    return { rows: [...map.values()].sort((a, b) => (a.i < 0 ? 1e9 : a.i) - (b.i < 0 ? 1e9 : b.i)), total };
+}
+async function opRender() {
+    const res = document.getElementById('opResult'), sum = document.getElementById('opSummary');
+    if (!res) return;
+    const f = opFilters(), all = await opGetAll();
+    document.getElementById('opTeamFilters').style.display = f.mode === 'team' ? '' : 'none';
+    if (!all.length) { sum.textContent = ''; res.innerHTML = '<div style="opacity:.75; padding: 6px 0;">No history yet - use "Fetch history" (or "Check" on one date) first.</div>'; opLookup(); return; }
+    const pct = (a, b) => b ? (100 * a / b).toFixed(1) + '%' : '-';
+    const sgn = v => (v > 0 ? '+' : '') + v.toFixed(1);
+    let head, body;
+    if (f.mode === 'team') {
+        const obsAll = opObservations(all, f);
+        const { rows, total } = opAggregateTeams(obsAll, f.step);
+        if (!total.n) { sum.textContent = ''; res.innerHTML = '<div style="opacity:.75; padding: 6px 0;">Nothing matches these filters.</div>'; opLookup(); return; }
+        const line = r => {
+            const win = 100 * r.w / r.n, imp = 100 * r.imp / r.n, [lo, hi] = opWilson(r.w, r.n), gap = win - imp, pr = r.profit / r.n;
+            return `<tr class="${r.n < f.minN ? 'op-low' : ''}${r.i === -2 ? ' op-total' : ''}"><td>${r.label}</td><td>${r.n}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${win.toFixed(1)}% <span class="op-pm">±${(50 * (hi - lo)).toFixed(1)}</span></td><td>${pct(r.d, r.n)}</td><td>${pct(r.l, r.n)}</td><td>${imp.toFixed(1)}%</td><td class="${gap > 0.05 ? 'op-pos' : gap < -0.05 ? 'op-neg' : ''}">${sgn(gap)}</td><td class="${pr > 0.0005 ? 'op-pos' : pr < -0.0005 ? 'op-neg' : ''}">${pr > 0 ? '+' : ''}${pr.toFixed(2)}</td><td>${(r.goals / r.n).toFixed(2)}</td><td>${pct(r.o25, r.n)}</td><td>${pct(r.btts, r.n)}</td></tr>`;
+        };
+        head = '<tr><th>Price</th><th>Teams</th><th>Won</th><th>Drew</th><th>Lost</th><th>Win %</th><th>Draw %</th><th>Loss %</th><th>Price implies</th><th>Gap</th><th>Profit per 1</th><th>Avg goals</th><th>Over 2.5</th><th>BTTS</th></tr>';
+        body = rows.map(line).join('') + line(total);
+        sum.textContent = `${total.n.toLocaleString()} team prices from ${new Set(obsAll.map(o => o.r.id)).size.toLocaleString()} matches. Gap = win % minus the win chance the price implies (bookmaker margin removed). Profit per 1 = betting every team in the band to win. Greyed bands have fewer than ${f.minN} teams.`;
+    } else {
+        const { rows, total } = opAggregateDraws(all, f);
+        if (!total.n) { sum.textContent = ''; res.innerHTML = '<div style="opacity:.75; padding: 6px 0;">Nothing matches these filters.</div>'; opLookup(); return; }
+        const line = r => {
+            const dr = 100 * r.d / r.n, imp = 100 * r.imp / r.n, [lo, hi] = opWilson(r.d, r.n), gap = dr - imp, pr = r.profit / r.n;
+            return `<tr class="${r.n < f.minN ? 'op-low' : ''}${r.i === -2 ? ' op-total' : ''}"><td>${r.label}</td><td>${r.n}</td><td>${r.d}</td><td>${dr.toFixed(1)}% <span class="op-pm">±${(50 * (hi - lo)).toFixed(1)}</span></td><td>${imp.toFixed(1)}%</td><td class="${gap > 0.05 ? 'op-pos' : gap < -0.05 ? 'op-neg' : ''}">${sgn(gap)}</td><td class="${pr > 0.0005 ? 'op-pos' : pr < -0.0005 ? 'op-neg' : ''}">${pr > 0 ? '+' : ''}${pr.toFixed(2)}</td><td>${(r.goals / r.n).toFixed(2)}</td><td>${pct(r.o25, r.n)}</td><td>${pct(r.btts, r.n)}</td></tr>`;
+        };
+        head = '<tr><th>Draw price</th><th>Matches</th><th>Drawn</th><th>Draw %</th><th>Price implies</th><th>Gap</th><th>Profit per 1</th><th>Avg goals</th><th>Over 2.5</th><th>BTTS</th></tr>';
+        body = rows.map(line).join('') + line(total);
+        sum.textContent = `${total.n.toLocaleString()} matches with a draw price. Profit per 1 = betting the draw in every match of the band.`;
+    }
+    res.innerHTML = `<table class="op-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+    opLookup();
+}
+async function opLookup() {
+    const out = document.getElementById('opLookResult'); if (!out) return;
+    const price = parseFloat(document.getElementById('opLookPrice').value), tol = Math.max(0, parseFloat(document.getElementById('opLookTol').value) || 0);
+    if (!(price > 1)) { out.innerHTML = ''; return; }
+    const f = opFilters(), all = await opGetAll();
+    const esc = x => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    let hits;
+    if (f.mode === 'draw') hits = opSelect(all, f).filter(r => r.px > 1 && Math.abs(r.px - price) <= tol + 1e-9).map(r => ({ r, label: 'draw', price: r.px, res: r.hs === r.as ? 'D' : (r.hs > r.as ? 'H' : 'A') }));
+    else hits = opObservations(all, f).filter(o => Math.abs(o.price - price) <= tol + 1e-9).map(o => ({ r: o.r, label: o.side === 'home' ? o.r.h : o.r.a, price: o.price, res: o.res }));
+    if (!hits.length) { out.textContent = `No match priced ${(price - tol).toFixed(2)}–${(price + tol).toFixed(2)} with these filters.`; return; }
+    const n = hits.length, c = k => hits.filter(h => h.res === k).length;
+    const head = f.mode === 'draw' ? `${n} matches with a draw price of ${(price - tol).toFixed(2)}–${(price + tol).toFixed(2)}: ${c('D')} drawn (${(100 * c('D') / n).toFixed(1)}%).`
+        : `${n} teams priced ${(price - tol).toFixed(2)}–${(price + tol).toFixed(2)}: <b>${c('W')} won</b> (${(100 * c('W') / n).toFixed(1)}%), <b>${c('D')} drew</b> (${(100 * c('D') / n).toFixed(1)}%), <b>${c('L')} lost</b> (${(100 * c('L') / n).toFixed(1)}%).`;
+    const rows = hits.sort((a, b) => b.r.d.localeCompare(a.r.d)).slice(0, 40).map(h => `<div>${esc(h.r.d)} · ${esc(h.r.h)} ${h.r.hs}-${h.r.as} ${esc(h.r.a)} · ${f.mode === 'draw' ? 'X' : esc(h.label)} @ ${h.price} → <b>${h.res}</b></div>`).join('');
+    out.innerHTML = `<div style="padding: 4px 0;">${head}</div><div style="max-height: 220px; overflow-y: auto; font-size: 12px; opacity: .9;">${rows}${n > 40 ? `<div>… and ${n - 40} more (newest 40 shown)</div>` : ''}</div>`;
+}
+(function opInit() {
+    const run = () => {
+        const to = document.getElementById('opTo'), pd = document.getElementById('opProbeDate'), y = opYesterday();
+        if (to && !to.value) to.value = y; if (pd && !pd.value) pd.value = y;
+        const det = document.getElementById('oddsPerfSection');
+        if (det) det.addEventListener('toggle', () => { if (det.open) { opRefreshStored(); opRender(); } });
+        opRefreshStored();
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+})();
 // ---- double-tap a competition name in the flat list: standings in the league-table popup, fixture teams banded ----
 let mbdLastCompTap = { id: '', t: 0 };
 const mbdPopupStandings = {};       // competition key -> loaded standings state (kept apart from the Saved Tables)
