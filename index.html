@@ -1674,6 +1674,9 @@
         .mbd-px-fav b { color: #198754; } .mbd-px-dog b { color: #d9480f; } .mbd-px-draw b { color: #4263eb; } .mbd-px-even b { color: #b08900; }
         body.dark-mode .mbd-px-fav b { color: #5ddc92; } body.dark-mode .mbd-px-dog b { color: #ffa94d; } body.dark-mode .mbd-px-draw b { color: #91a7ff; } body.dark-mode .mbd-px-even b { color: #ffd43b; }
         .mbd-px-sep { opacity: .5; margin: 0 4px; }
+        .mbd-hist { display: block; width: 100%; text-align: right; font-size: 11px; }
+        .mbd-hp i { font-style: normal; font-size: 9px; opacity: .6; border: 1px solid currentColor; border-radius: 3px; padding: 0 2px; margin-right: 2px; }
+        .op-dim { opacity: .5; }
         .mbd-legend { font-size: 12px; opacity: .9; padding: 2px 0 6px; }
         .mbd-empty { padding: 10px; font-size: 13px; opacity: .8; }
         body.dark-mode .mbd-box { background: #16202e; border-color: #2b3849; }
@@ -3199,6 +3202,7 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                                     <option value="all">all odds (1, X, 2)</option>
                                 </select>
                             </label>
+                            <label class="mbd-check" title="Under each price: how teams priced like it did in your stored history (win %, number of teams). Green = wins more often than the price implies, orange = less. Build the history in the Odds Performance panel below."><input type="checkbox" id="mbdHistToggle" checked onchange="mbdHistToggleChanged()"> 📈 price history</label>
                             <label class="mbd-check" id="mbdFavSideWrap" style="display: none;">Side:
                                 <select id="mbdFavSide" onchange="mbdRender()" style="padding: 6px; width: auto;" title="Which team of the match is the favourite / underdog: either side (every match), only matches where the home team is, or only matches where the away team is.">
                                     <option value="either">either (home or away)</option>
@@ -3299,6 +3303,8 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                             <input type="number" id="opLookPrice" min="1" step="0.01" placeholder="e.g. 1.85" oninput="opLookup()" style="width: 90px; padding: 6px;">
                             <label class="mbd-check">±<input type="number" id="opLookTol" min="0" step="0.01" value="0.02" oninput="opLookup()" style="width: 70px; padding: 6px;"></label>
                             <small style="opacity:.75;">uses the filters above</small>
+                        </div>
+                        <div style="font-size: 12px; opacity: .75; padding-top: 4px;">The 📈 price history shown in the fixtures list and used by the smart filter takes the competition and date filters above, and looks at teams priced within ± half a band of each price.
                         </div>
                         <div id="opLookResult" style="font-size: 13px;"></div>
                     </div>
@@ -21231,13 +21237,13 @@ function enginePickForRow(team) {
 // ================= Smart auto-filter =================
 const SMART_KEY = 'soccer_betting_smart_filter';
 const SMART_LEVELS = {
-    light:    { label: 'Light',    minP: 0.40, minEv: -0.12, needEv: false, minAgree: 0,    minSignals: 2, needForm: false, minSample: 0, maxOddsAgeH: Infinity, minLearned: 0.35 },
-    balanced: { label: 'Balanced', minP: 0.50, minEv: -0.03, needEv: false, minAgree: 0.35, minSignals: 2, needForm: true,  minSample: 4, maxOddsAgeH: 48,       minLearned: 0.45 },
-    strict:   { label: 'Strict',   minP: 0.60, minEv: 0,     needEv: true,  minAgree: 0.5,  minSignals: 3, needForm: true,  minSample: 6, maxOddsAgeH: 12,       minLearned: 0.55 }
+    light:    { label: 'Light',    minP: 0.40, minEv: -0.12, needEv: false, minAgree: 0,    minSignals: 2, needForm: false, minSample: 0, maxOddsAgeH: Infinity, minLearned: 0.35, minHistGap: -1,   histMinN: 40 },
+    balanced: { label: 'Balanced', minP: 0.50, minEv: -0.03, needEv: false, minAgree: 0.35, minSignals: 2, needForm: true,  minSample: 4, maxOddsAgeH: 48,       minLearned: 0.45, minHistGap: -0.06, histMinN: 40 },
+    strict:   { label: 'Strict',   minP: 0.60, minEv: 0,     needEv: true,  minAgree: 0.5,  minSignals: 3, needForm: true,  minSample: 6, maxOddsAgeH: 12,       minLearned: 0.55, minHistGap: -0.03, histMinN: 60 }
 };
 const SMART_REASONS = { started: 'match started or finished', noopp: 'no opponent known', nodata: 'no engine data yet (load odds & form)', form: 'recent form not loaded',
     sample: 'too few recent matches', stale: 'odds are old', noprice: 'no priced market', nocols: 'no market from the columns has a price', chance: 'estimated chance too low',
-    value: 'priced below its value', signals: 'signals disagree or too few', learned: 'your learned model doubts it' };
+    value: 'priced below its value', signals: 'signals disagree or too few', history: 'teams at this price historically underperform', learned: 'your learned model doubts it' };
 let smartHidden = [], smartLearnCache = null;
 function smartFilterState() {
     const on = !!(document.getElementById('smartFilterToggle') || {}).checked;
@@ -21292,6 +21298,10 @@ function smartEvaluateRow(team, S, learn, ctx, onlyCols) {
         else if (o.ev !== null && o.ev !== undefined && o.ev < cfg.minEv) f = ['value', `${Math.round(o.ev * 100)}% vs price`];
         else if ((o.agreement || 0) < cfg.minAgree || (o.signalCount || 0) < cfg.minSignals) f = ['signals', `${o.signalCount || 0} signal${o.signalCount === 1 ? '' : 's'}, agreement ${Math.round((o.agreement || 0) * 100)}%`];
         let blended = o.p;
+        if (!f) {                                    // price history: do teams priced like this one win as often as the price implies?
+            const hq = smartHistCheck(team, o, cfg);
+            if (hq && hq.fail) f = ['history', hq.detail]; else if (hq) blended = (blended + hq.win) / 2;
+        }
         if (!f && learn && learn.trusted) {
             try {
                 const leg = Object.assign({}, team, { odds: o.odds, betMarket: o.label, prediction: o.key });
@@ -21305,6 +21315,19 @@ function smartEvaluateRow(team, S, learn, ctx, onlyCols) {
     if (!passing.length) return fail(firstFail ? firstFail[0] : 'chance', firstFail ? firstFail[1] : '');
     passing.sort((a, b) => b.smartScore - a.smartScore);
     return { ok: true, cat: '', detail: '', passing };
+}
+// moneyline options only (home_win / away_win): compare the team's price band history with what the price implies
+function smartHistCheck(team, o, cfg) {
+    if (cfg.minHistGap <= -1 || !opHistIndex || !opHistIndex.n) return null;
+    if (o.key !== 'home_win' && o.key !== 'away_win') return null;
+    const pr = matchWinPrices(team);
+    if (!pr) return null;
+    const price = o.key === 'home_win' ? pr.home : pr.away;
+    const q = opHistQuery(price, opHistIndex.win);
+    if (q.n < cfg.histMinN) return null;                       // too few similar prices to judge
+    const win = q.w / q.n, imp = q.imp / q.n;
+    if (win - imp < cfg.minHistGap) return { fail: true, detail: `teams at ~${price.toFixed(2)} won ${Math.round(win * 100)}% vs ${Math.round(imp * 100)}% implied (n ${q.n})` };
+    return { win };
 }
 // applies the smart filter to the rows that passed the manual filters
 function smartFilterAfterManual() {
@@ -21330,7 +21353,8 @@ function smartRenderStatus(info) {
     const counts = {};
     smartHidden.forEach(h => { counts[h.cat] = (counts[h.cat] || 0) + 1; });
     const parts = Object.keys(counts).sort((a, b) => counts[b] - counts[a]).map(c => `${counts[c]} ${SMART_REASONS[c] || c}`);
-    const lrn = info.learn && info.learn.trusted ? `learned model active (${info.learn.n} settled legs)` : `learned model not active yet (${(info.learn && info.learn.n) || 0} of 40 settled legs needed)`;
+    const lrn = (info.learn && info.learn.trusted ? `learned model active (${info.learn.n} settled legs)` : `learned model not active yet (${(info.learn && info.learn.n) || 0} of 40 settled legs needed)`)
+        + `; price history ${opHistIndex && opHistIndex.n ? `active (${opHistIndex.n.toLocaleString()} team prices)` : 'not built yet (Odds Performance panel)'}`;
     const missing = counts.nodata || 0;
     const details = smartHidden.length ? `<details style="margin-top:4px;"><summary style="cursor:pointer;">Show the ${smartHidden.length} hidden row${smartHidden.length === 1 ? '' : 's'}</summary><div style="max-height:200px;overflow-y:auto;font-size:12px;padding-top:4px;">${smartHidden.map(h => `<div>${esc(h.t.team)} vs ${esc(h.t.opponent || '?')} - ${esc(SMART_REASONS[h.cat] || h.cat)}${h.detail ? ' (' + esc(h.detail) + ')' : ''}</div>`).join('')}</div></details>` : '';
     el.innerHTML = `🤖 <b>${info.S.cfg.label}</b>: showing ${info.kept} of ${info.before} rows${smartHidden.length ? `, hid ${smartHidden.length}: ${esc(parts.join(', '))}` : ''}. <span style="opacity:.75;">${esc(lrn)}.</span>`
@@ -22132,6 +22156,27 @@ function mbdHasOdds(m) {                // the day list carries a 1X2 price summ
 }
 // 1X2 prices as markup: small bordered 1 / X / 2 labels, then the price in a colour that says what it is
 // (green = the favourite's price, orange = the underdog's, blue = the draw, amber = equal home / away prices)
+function mbdHistHtml(m) {                    // how teams priced like each side of this match have done (needs stored history)
+    if (!opHistIndex || !opHistIndex.n) return '';
+    const o = m.odds;
+    if (!o || Array.isArray(o)) return '';
+    const p1 = parseFloat(o['1']), p2 = parseFloat(o['2']);
+    if (!(p1 > 1) || !(p2 > 1)) return '';
+    const minN = Math.max(1, parseInt((document.getElementById('opMinN') || {}).value) || 20), win = opHistIndex.win;
+    const part = (lab, price, who) => {
+        const q = opHistQuery(price, win);
+        if (!q.n) return `<span class="mbd-hp op-dim" title="No stored team priced ${(price - win).toFixed(2)}-${(price + win).toFixed(2)}"><i>${lab}</i>-</span>`;
+        const w = 100 * q.w / q.n, imp = 100 * q.imp / q.n, gap = w - imp;
+        const cls = q.n < minN ? 'op-dim' : gap > 2 ? 'op-pos' : gap < -2 ? 'op-neg' : '';
+        const title = `${who} priced ${(price - win).toFixed(2)}-${(price + win).toFixed(2)} in the stored history: ${q.n} teams, ${q.w} won, ${q.d} drew, ${q.l} lost. The price implies ${imp.toFixed(0)}%, so they won ${Math.abs(gap).toFixed(1)} points ${gap >= 0 ? 'more' : 'less'} often than implied${q.n < minN ? ' (small sample)' : ''}.`;
+        return `<span class="mbd-hp ${cls}" title="${title}"><i>${lab}</i>${w.toFixed(0)}% <small>n${q.n}</small></span>`;
+    };
+    return `<small class="mbd-hist">📈 ${part('1', p1, 'Home teams')}<span class="mbd-px-sep">·</span>${part('2', p2, 'Away teams')}</small>`;
+}
+function mbdHistToggleChanged() {
+    try { localStorage.setItem('soccer_betting_mbd_hist', document.getElementById('mbdHistToggle').checked ? '1' : '0'); } catch (e) { /* not remembered */ }
+    mbdRender();
+}
 function mbdOddsHtml(m) {
     const o = m.odds;
     if (!o || (o['1'] === undefined && o[1] === undefined)) return '';
@@ -22383,6 +22428,7 @@ function mbdSyncSideOptions() {
     }
 }
 function mbdRender() {
+    const histOn = !!(document.getElementById('mbdHistToggle') || {}).checked;
     const lg = document.getElementById('mbdLegend'); if (lg) lg.style.display = mbdMatches.length ? '' : 'none';
     mbdSyncSideOptions();
     mbdSyncSortSide();
@@ -22414,7 +22460,7 @@ function mbdRender() {
             return `<label class="mbd-row-match ${mbdSelection.has(m.match_id) ? 'mbd-picked' : ''}"><input type="checkbox" ${mbdSelection.has(m.match_id) ? 'checked' : ''} data-id="${esc(m.match_id)}" onchange="mbdToggle(this.dataset.id, this.checked)">
                 <span class="mbd-time">${esc(toAppTimeString(dt))}</span>
                 <span class="mbd-teams">${esc(m.home_team.name)} <small>vs</small> ${esc(m.away_team.name)}${g.flat ? `<small class="mbd-comp" data-mid="${esc(m.match_id)}" onclick="event.preventDefault(); mbdCompTap(this)" title="Double-tap to see this competition's standings with this fixture's teams banded">${esc(m.tournament.full_name || m.tournament.name)}</small>` : ''}</span>
-                ${st ? `<span class="mbd-chip">${esc(st)}</span>` : ''}${od ? `<small class="mbd-odds">${mbdOddsHtml(m)}</small>` : ''}</label>`;
+                ${st ? `<span class="mbd-chip">${esc(st)}</span>` : ''}${od ? `<small class="mbd-odds">${mbdOddsHtml(m)}</small>` : ''}${od && histOn ? mbdHistHtml(m) : ''}</label>`;
         }).join('') : '';
         return `<div class="mbd-group"><div class="mbd-group-head" data-g="${esc(g.key)}" onclick="mbdToggleGroup(this.dataset.g)"><span class="mbd-head-label ${!g.flat && mbdGroupAddedCount(g.items, addedIdx) ? 'mbd-added' : ''}" title="${esc(mbdAddedTitle(mbdGroupAddedCount(g.items, addedIdx), g.items.length))}">${open ? '▾' : '▸'} ${esc(g.label)} <b>(${g.items.length}${ticked ? `, ${ticked} ticked` : ''})</b></span><span class="mbd-head-btns">${g.flat ? '' : `<button type="button" class="mbd-mini mbd-stand-btn ${mbdStandings[g.key] ? 'on' : ''}" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdToggleStandings(this.dataset.g)" title="Show this competition's standings table (2 API requests) - you can save it">📊</button>`}<button type="button" class="mbd-mini" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdTickGroup(this.dataset.g)" title="Tick / untick every match shown in this competition">all</button></span></div>${mbdStandingsPanelHtml(g)}${rows}</div>`;
     }).join('');
@@ -22676,6 +22722,34 @@ function opObservations(records, f) {
     }
     return f.role === 'any' ? obs : obs.filter(o => o.role === f.role);
 }
+// Price-window lookups for the fixtures list badges and the smart filter: every stored team price (home and away pooled) with its
+// result, sorted by price with running totals, so "how did teams priced 1.80-1.90 do?" is two binary searches.
+let opHistIndex = null, opHistKey = '';
+function opHistWin() { return Math.min(0.25, Math.max(0.025, (parseFloat((document.getElementById('opBand') || {}).value) || 0.1) / 2)); }
+async function opBuildHistIndex() {
+    const f = opFilters(), all = await opGetAll();
+    const key = [...f.kinds].sort().join(',') + '|' + f.from + '|' + f.to + '|' + all.length + '|' + opHistWin();
+    if (key === opHistKey && opHistIndex) return;
+    const obs = [];
+    for (const r of opSelect(all, { kinds: f.kinds, q: '', from: f.from, to: f.to })) {
+        const sum = 1 / r.p1 + 1 / r.p2 + (r.px > 1 ? 1 / r.px : 0);
+        obs.push([r.p1, r.hs > r.as ? 0 : r.hs === r.as ? 1 : 2, (1 / r.p1) / sum]);
+        obs.push([r.p2, r.as > r.hs ? 0 : r.as === r.hs ? 1 : 2, (1 / r.p2) / sum]);
+    }
+    obs.sort((a, b) => a[0] - b[0]);
+    const n = obs.length, prices = new Float64Array(n), pw = new Float64Array(n + 1), pd = new Float64Array(n + 1), pl = new Float64Array(n + 1), pimp = new Float64Array(n + 1);
+    obs.forEach((o, i) => { prices[i] = o[0]; pw[i + 1] = pw[i] + (o[1] === 0 ? 1 : 0); pd[i + 1] = pd[i] + (o[1] === 1 ? 1 : 0); pl[i + 1] = pl[i] + (o[1] === 2 ? 1 : 0); pimp[i + 1] = pimp[i] + o[2]; });
+    opHistIndex = { prices, pw, pd, pl, pimp, n, win: opHistWin() }; opHistKey = key;
+    try { if (typeof mbdMatches !== 'undefined' && mbdMatches.length) mbdRender(); } catch (e) { /* picker not ready */ }
+    try { if (smartFilterOn()) filterTeamsTable(); } catch (e) { /* table not ready */ }
+}
+function opHistQuery(price, win) {          // teams priced in [price - win, price + win]
+    const I = opHistIndex;
+    if (!I || !I.n) return { n: 0, w: 0, d: 0, l: 0, imp: 0 };
+    const lower = x => { let lo = 0, hi = I.n; while (lo < hi) { const m = (lo + hi) >> 1; if (I.prices[m] < x) lo = m + 1; else hi = m; } return lo; };
+    const a = lower(price - win - 1e-9), b = lower(price + win + 1e-9);
+    return { n: b - a, w: I.pw[b] - I.pw[a], d: I.pd[b] - I.pd[a], l: I.pl[b] - I.pl[a], imp: I.pimp[b] - I.pimp[a] };
+}
 function opBandOf(price, step) { return price >= 10 ? -1 : Math.floor((price - 1) / step + 1e-9); }
 function opBandLabel(i, step) { if (i < 0) return '10.00+'; const lo = 1 + i * step; return `${lo.toFixed(2)}–${(lo + step - 0.01).toFixed(2)}`; }
 function opWilson(w, n) { if (!n) return [0, 0]; const z = 1.96, p = w / n, d = 1 + z * z / n, c = (p + z * z / (2 * n)) / d, h = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d; return [c - h, c + h]; }
@@ -22699,6 +22773,7 @@ function opAggregateDraws(records, f) {
 async function opRender() {
     const res = document.getElementById('opResult'), sum = document.getElementById('opSummary');
     if (!res) return;
+    opBuildHistIndex();
     const f = opFilters(), all = await opGetAll();
     document.getElementById('opTeamFilters').style.display = f.mode === 'team' ? '' : 'none';
     if (!all.length) { sum.textContent = ''; res.innerHTML = '<div style="opacity:.75; padding: 6px 0;">No history yet - use "Fetch history" (or "Check" on one date) first.</div>'; opLookup(); return; }
@@ -22752,7 +22827,8 @@ async function opLookup() {
         if (to && !to.value) to.value = y; if (pd && !pd.value) pd.value = y;
         const det = document.getElementById('oddsPerfSection');
         if (det) det.addEventListener('toggle', () => { if (det.open) { opRefreshStored(); opRender(); } });
-        opRefreshStored();
+        opRefreshStored(); opBuildHistIndex();
+        try { if (localStorage.getItem('soccer_betting_mbd_hist') === '0') { const t = document.getElementById('mbdHistToggle'); if (t) t.checked = false; } } catch (e) { /* default on */ }
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
 })();
