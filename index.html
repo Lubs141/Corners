@@ -1666,6 +1666,7 @@
         .mbd-row-match { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 4px; font-size: 13px; border-bottom: 1px dashed rgba(128,128,128,.25); cursor: pointer; }
         .mbd-row-match.mbd-picked { background: rgba(40,167,69,.15); }
         .mbd-time { font-weight: 700; min-width: 42px; }
+        .mbd-day { display: block; font-size: 10px; font-weight: normal; opacity: .75; }
         .mbd-teams small { opacity: .6; }
         .mbd-chip { font-size: 11px; padding: 1px 7px; border-radius: 9px; background: rgba(253,126,20,.2); }
         .mbd-odds { margin-left: auto; white-space: nowrap; }
@@ -3175,10 +3176,13 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                         <span id="mbdArrow">▾</span> 🗓️ Matches by date <small>(FA Cup, tournaments, any competition)</small>
                     </div>
                     <div id="mbdBody">
-                        <div class="mbd-help">Fetches <b>all</b> football matches of a day (1 API request), grouped by competition. Tick matches and add them as team cards - each card keeps that exact match, so a cup match isn't swapped for the team's league fixture.</div>
+                        <div class="mbd-help">Fetches <b>all</b> football matches of a day, or of a date range (1 API request per day), grouped by competition. Tick matches and add them as team cards - each card keeps that exact match, so a cup match isn't swapped for the team's league fixture.</div>
                         <div class="mbd-row">
-                            <input type="date" id="mbdDate" style="padding: 8px;">
+                            <input type="date" id="mbdDate" oninput="mbdRangeHint()" style="padding: 8px;">
+                            <label class="mbd-check" title="Fetch several days at once (1 API request per day) and show them as one list"><input type="checkbox" id="mbdRangeOn" onchange="mbdRangeToggle()"> date range</label>
+                            <span id="mbdRangeWrap" style="display: none;">to <input type="date" id="mbdDateTo" oninput="mbdRangeHint()" style="padding: 8px;"></span>
                         </div>
+                        <div id="mbdRangeHint" class="mbd-help" style="display: none;"></div>
                         <div class="mbd-row">
                             <input type="text" id="mbdSearch" placeholder="🔍 Competition or team (e.g. FA Cup)" oninput="mbdRender()" style="flex: 1 1 200px; padding: 8px;">
                         </div>
@@ -22200,47 +22204,106 @@ function mbdOddsText(m) {
     return `1 ${g('1')} · X ${g('X')} · 2 ${g('2')}`;
 }
 
+const MBD_MAX_RANGE = 14;           // days per fetch (1 API request each)
+// the dates chosen in the picker: one day, or from..to when "date range" is ticked
+function mbdRangeDays() {
+    const on = !!(document.getElementById('mbdRangeOn') || {}).checked;
+    let from = (document.getElementById('mbdDate') || {}).value || toLocalDateString(new Date());
+    let to = on ? ((document.getElementById('mbdDateTo') || {}).value || from) : from;
+    const ok = /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to);
+    if (!ok) return { from, to, days: [], valid: false };
+    if (to < from) { const t = from; from = to; to = t; }
+    const days = [], d = new Date(from + 'T12:00:00');
+    for (let guard = 0; guard < 400; guard++) { const day = toLocalDateString(d); days.push(day); if (day >= to) break; d.setDate(d.getDate() + 1); }
+    return { from, to, days, valid: true };
+}
+function mbdRangeToggle() {
+    const on = !!(document.getElementById('mbdRangeOn') || {}).checked, wrap = document.getElementById('mbdRangeWrap'), toEl = document.getElementById('mbdDateTo'), fromEl = document.getElementById('mbdDate');
+    if (wrap) wrap.style.display = on ? '' : 'none';
+    if (on && toEl && !toEl.value) toEl.value = (fromEl && fromEl.value) || toLocalDateString(new Date());
+    mbdRangeHint();
+}
+function mbdRangeHint() {
+    const el = document.getElementById('mbdRangeHint');
+    if (!el) return;
+    const on = !!(document.getElementById('mbdRangeOn') || {}).checked;
+    if (!on) { el.style.display = 'none'; return; }
+    const R = mbdRangeDays();
+    if (!R.valid) { el.style.display = ''; el.textContent = 'Pick the first and last date.'; return; }
+    const cached = R.days.filter(d => mbdCache[d]).length;
+    el.style.display = '';
+    el.textContent = R.days.length > MBD_MAX_RANGE ? `⚠️ ${R.days.length} days is too many: the limit is ${MBD_MAX_RANGE} days per fetch.`
+        : `${R.days.length} day${R.days.length === 1 ? '' : 's'} = up to ${R.days.length} API request${R.days.length === 1 ? '' : 's'}${cached ? ` (${cached} already fetched, reused)` : ''}.`;
+}
+// one day's matches from the API (time zone fallbacks as before; a rate limit is waited out and retried)
+async function mbdFetchDay(date, status, prefix) {
+    // The API validates the time zone name. The tool's own zone ("Etc/GMT-3", UTC+3) may be refused with a 400, so other
+    // zones with the same UTC+3 offset are tried, then Europe/Berlin (the one in the API docs). The one that works is remembered.
+    let remembered = ''; try { remembered = localStorage.getItem(MBD_TZ_KEY) || ''; } catch (e) { /* ignore */ }
+    const zones = [remembered, 'Africa/Nairobi', 'Europe/Istanbul', APP_TIME_ZONE, 'Europe/Berlin'].filter((z, i, a) => z && a.indexOf(z) === i);
+    let response = null, usedZone = '', lastBody = '';
+    for (const tz of zones) {
+        if (status) status.textContent = `⏳ ${prefix}Fetching matches for ${date} (time zone ${tz})…`;
+        for (let attempt = 0; attempt < 3; attempt++) {
+            response = await apiFetch(`${API_BASE_URL}/matches/list-by-date?sport_id=1&date=${encodeURIComponent(date)}&timezone=${encodeURIComponent(tz)}`, { method: 'GET', headers: API_HEADERS });
+            if (response.status !== 429) break;
+            if (status) status.textContent = `⏳ ${prefix}Rate limit - waiting a moment before retrying ${date}…`;
+            await new Promise(r => setTimeout(r, 2500 * (attempt + 1)));
+        }
+        if (response.ok) { usedZone = tz; break; }
+        if (response.status !== 400 && response.status !== 422) break;     // not a parameter problem: stop trying
+        try { lastBody = (await response.text()).slice(0, 200); } catch (e) { lastBody = ''; }
+    }
+    if (!response.ok) {
+        const why = response.status === 429 ? 'API rate limit reached - try again in a moment'
+            : response.status === 401 || response.status === 403 ? `Request refused (${response.status}) - check your RapidAPI key and subscription`
+            : `Request failed (${response.status})${lastBody ? ': ' + lastBody : ''}`;
+        throw new Error(why);
+    }
+    try { localStorage.setItem(MBD_TZ_KEY, usedZone); } catch (e) { /* ignore */ }
+    const payload = await response.json();
+    const flat = v2FlattenMatchGroups(payload);
+    if (!Array.isArray(flat)) throw new Error('Unexpected response from the API');
+    // a zone with another offset (the Berlin fallback) cuts the day at a different hour: keep what belongs to the chosen day in the tool's UTC+3 time
+    const sameOffset = usedZone !== 'Europe/Berlin';
+    return { flat: flat.filter(m => m && m.match_id && m.home_team && m.away_team && (sameOffset || toLocalDateString(new Date(m.timestamp * 1000)) === date)), sameOffset };
+}
 async function mbdFetch(force) {
     if (mbdBusy) return;
     if (!isApiModeEnabled()) { showAlert(apiOffMsg('Turn on "Use API Data Source" to fetch matches.'), 'warning'); return; }
-    const dateEl = document.getElementById('mbdDate');
-    const date = (dateEl && dateEl.value) || toLocalDateString(new Date());
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { showAlert('Pick a date first.', 'warning'); return; }
+    const R = mbdRangeDays();
+    if (!R.valid) { showAlert('Pick a date first.', 'warning'); return; }
+    if (R.days.length > MBD_MAX_RANGE) { showAlert(`A date range is limited to ${MBD_MAX_RANGE} days (1 API request per day). Shorten it or fetch it in parts.`, 'warning'); return; }
     const status = document.getElementById('mbdStatus');
-    if (!force && mbdCache[date]) { mbdMatches = mbdCache[date]; mbdFetchedDate = date; mbdRender(); return; }
+    const todo = R.days.filter(d => force || !mbdCache[d]);
+    if (todo.length > 3 && !confirm(`Fetching ${R.days.length} days uses ${todo.length} API request${todo.length === 1 ? '' : 's'}. Continue?`)) return;
+    const showCached = () => {
+        const seen = new Set(), merged = [];
+        R.days.forEach(d => (mbdCache[d] || []).forEach(m => { if (!seen.has(m.match_id)) { seen.add(m.match_id); merged.push(m); } }));
+        mbdMatches = merged;
+        mbdFetchedDate = R.days.length > 1 ? `${R.from} → ${R.to}` : R.from;
+    };
+    if (!todo.length) { showCached(); mbdRangeHint(); mbdRender(); return; }
     mbdBusy = true;
-    if (status) status.textContent = `⏳ Fetching matches for ${date}…`;
+    let usedBerlin = false, problem = '', got = 0;
     try {
-        // The API validates the time zone name. The tool's own zone ("Etc/GMT-3", UTC+3) may be refused with a 400, so other
-        // zones with the same UTC+3 offset are tried, then Europe/Berlin (the one in the API docs). The one that works is remembered.
-        let remembered = ''; try { remembered = localStorage.getItem(MBD_TZ_KEY) || ''; } catch (e) { /* ignore */ }
-        const zones = [remembered, 'Africa/Nairobi', 'Europe/Istanbul', APP_TIME_ZONE, 'Europe/Berlin'].filter((z, i, a) => z && a.indexOf(z) === i);
-        let response = null, usedZone = '', lastBody = '';
-        for (const tz of zones) {
-            if (status) status.textContent = `⏳ Fetching matches for ${date} (time zone ${tz})…`;
-            response = await apiFetch(`${API_BASE_URL}/matches/list-by-date?sport_id=1&date=${encodeURIComponent(date)}&timezone=${encodeURIComponent(tz)}`, { method: 'GET', headers: API_HEADERS });
-            if (response.ok) { usedZone = tz; break; }
-            if (response.status !== 400 && response.status !== 422) break;     // not a parameter problem: stop trying
-            try { lastBody = (await response.text()).slice(0, 200); } catch (e) { lastBody = ''; }
+        for (let i = 0; i < todo.length; i++) {
+            const prefix = todo.length > 1 ? `(day ${i + 1} of ${todo.length}) ` : '';
+            try {
+                const r = await mbdFetchDay(todo[i], status, prefix);
+                mbdCache[todo[i]] = r.flat; got++;
+                if (!r.sameOffset) usedBerlin = true;
+            } catch (e) {
+                if (e instanceof ApiDisabledError) throw e;
+                problem = `${todo[i]}: ${e.message}`; break;
+            }
         }
-        if (!response.ok) {
-            const why = response.status === 429 ? 'API rate limit reached - try again in a moment'
-                : response.status === 401 || response.status === 403 ? `Request refused (${response.status}) - check your RapidAPI key and subscription`
-                : `Request failed (${response.status})${lastBody ? ': ' + lastBody : ''}`;
-            throw new Error(why);
-        }
-        try { localStorage.setItem(MBD_TZ_KEY, usedZone); } catch (e) { /* ignore */ }
-        const payload = await response.json();
-        const flat = v2FlattenMatchGroups(payload);
-        if (!Array.isArray(flat)) throw new Error('Unexpected response from the API');
-        // a zone with another offset (the Berlin fallback) cuts the day at a different hour: keep what belongs to the chosen day in the tool's UTC+3 time
-        const sameOffset = usedZone !== 'Europe/Berlin';
-        mbdCache[date] = flat.filter(m => m && m.match_id && m.home_team && m.away_team && (sameOffset || toLocalDateString(new Date(m.timestamp * 1000)) === date));
-        mbdZoneNote = sameOffset ? '' : ' (fetched in the Europe/Berlin time zone, so matches in the first hours of this UTC+3 day may be missing)';
-        mbdMatches = mbdCache[date];
-        mbdFetchedDate = date;
+        if (!got && problem) throw new Error(problem.replace(/^[\d-]+: /, ''));
+        mbdZoneNote = usedBerlin ? ' (fetched in the Europe/Berlin time zone, so matches in the first hours of a UTC+3 day may be missing)' : '';
+        showCached();
         mbdSelection.clear(); mbdOpenGroups.clear();
-        mbdRender();
+        mbdRangeHint(); mbdRender();
+        if (problem) showAlert(`Fetched ${got} of ${todo.length} days. Stopped at ${problem}. Press Fetch again to continue - days already fetched are reused.`, 'warning');
     } catch (e) {
         if (e instanceof ApiDisabledError) { /* the "turn on / add key" message was already shown */ }
         else showAlert(`Could not fetch matches: ${e.message}`, 'danger');
@@ -22428,6 +22491,7 @@ function mbdSyncSideOptions() {
     }
 }
 function mbdRender() {
+    const multiDay = String(mbdFetchedDate || '').includes('→');
     const histOn = !!(document.getElementById('mbdHistToggle') || {}).checked;
     const lg = document.getElementById('mbdLegend'); if (lg) lg.style.display = mbdMatches.length ? '' : 'none';
     mbdSyncSideOptions();
@@ -22458,7 +22522,7 @@ function mbdRender() {
             const dt = new Date(m.timestamp * 1000);
             const st = mbdStatusText(m), od = mbdOddsText(m);
             return `<label class="mbd-row-match ${mbdSelection.has(m.match_id) ? 'mbd-picked' : ''}"><input type="checkbox" ${mbdSelection.has(m.match_id) ? 'checked' : ''} data-id="${esc(m.match_id)}" onchange="mbdToggle(this.dataset.id, this.checked)">
-                <span class="mbd-time">${esc(toAppTimeString(dt))}</span>
+                <span class="mbd-time">${multiDay ? `<small class="mbd-day">${esc(toLocalDateString(dt).slice(5))}</small>` : ''}${esc(toAppTimeString(dt))}</span>
                 <span class="mbd-teams">${esc(m.home_team.name)} <small>vs</small> ${esc(m.away_team.name)}${g.flat ? `<small class="mbd-comp" data-mid="${esc(m.match_id)}" onclick="event.preventDefault(); mbdCompTap(this)" title="Double-tap to see this competition's standings with this fixture's teams banded">${esc(m.tournament.full_name || m.tournament.name)}</small>` : ''}</span>
                 ${st ? `<span class="mbd-chip">${esc(st)}</span>` : ''}${od ? `<small class="mbd-odds">${mbdOddsHtml(m)}</small>` : ''}${od && histOn ? mbdHistHtml(m) : ''}</label>`;
         }).join('') : '';
