@@ -1651,6 +1651,13 @@
         .op-table tr.op-total td { font-weight: 700; border-top: 2px solid rgba(128,128,128,.5); }
         .op-pos { color: #198754; font-weight: 700; } .op-neg { color: #d9480f; font-weight: 700; }
         body.dark-mode .op-pos { color: #5ddc92; } body.dark-mode .op-neg { color: #ffa94d; }
+        .op-row { cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+        .op-table tr.op-sel td { background: rgba(66, 99, 235, .28); }
+        .op-res { display: inline-block; min-width: 18px; text-align: center; border-radius: 4px; font-weight: 700; color: #fff; font-size: 11px; padding: 0 3px; margin-right: 4px; }
+        .op-res-W { background: #198754; } .op-res-D, .op-res-N { background: #868e96; } .op-res-L { background: #d9480f; }
+        .op-me { font-weight: 700; text-decoration: underline; }
+        .op-chip { cursor: pointer; border: 1px solid rgba(128,128,128,.6); background: transparent; color: inherit; border-radius: 14px; padding: 3px 10px; margin: 0 4px 4px 0; font-size: 12px; }
+        .op-chip.on { background: #4263eb; color: #fff; border-color: #4263eb; }
         .op-pm { opacity: .6; font-weight: normal; font-size: 10px; }
         .mbd-head-btns { display: inline-flex; gap: 6px; flex-shrink: 0; align-items: center; }
         .mbd-stand-btn.on { background: #198754; border-color: #198754; color: #fff; }
@@ -22850,24 +22857,63 @@ async function opRender() {
         if (!total.n) { sum.textContent = ''; res.innerHTML = '<div style="opacity:.75; padding: 6px 0;">Nothing matches these filters.</div>'; opLookup(); return; }
         const line = r => {
             const win = 100 * r.w / r.n, imp = 100 * r.imp / r.n, [lo, hi] = opWilson(r.w, r.n), gap = win - imp, pr = r.profit / r.n;
-            return `<tr class="${r.n < f.minN ? 'op-low' : ''}${r.i === -2 ? ' op-total' : ''}"><td>${r.label}</td><td>${r.n}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${win.toFixed(1)}% <span class="op-pm">±${(50 * (hi - lo)).toFixed(1)}</span></td><td>${pct(r.d, r.n)}</td><td>${pct(r.l, r.n)}</td><td>${imp.toFixed(1)}%</td><td class="${gap > 0.05 ? 'op-pos' : gap < -0.05 ? 'op-neg' : ''}">${sgn(gap)}</td><td class="${pr > 0.0005 ? 'op-pos' : pr < -0.0005 ? 'op-neg' : ''}">${pr > 0 ? '+' : ''}${pr.toFixed(2)}</td><td>${(r.goals / r.n).toFixed(2)}</td><td>${pct(r.o25, r.n)}</td><td>${pct(r.btts, r.n)}</td></tr>`;
+            return `<tr class="op-row ${r.n < f.minN ? 'op-low' : ''}${r.i === -2 ? ' op-total' : ''}" data-b="${r.i}" onclick="opRowTap(this)" title="Double-tap to list these matches"><td>${r.label}</td><td>${r.n}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${win.toFixed(1)}% <span class="op-pm">±${(50 * (hi - lo)).toFixed(1)}</span></td><td>${pct(r.d, r.n)}</td><td>${pct(r.l, r.n)}</td><td>${imp.toFixed(1)}%</td><td class="${gap > 0.05 ? 'op-pos' : gap < -0.05 ? 'op-neg' : ''}">${sgn(gap)}</td><td class="${pr > 0.0005 ? 'op-pos' : pr < -0.0005 ? 'op-neg' : ''}">${pr > 0 ? '+' : ''}${pr.toFixed(2)}</td><td>${(r.goals / r.n).toFixed(2)}</td><td>${pct(r.o25, r.n)}</td><td>${pct(r.btts, r.n)}</td></tr>`;
         };
         head = '<tr><th>Price</th><th>Teams</th><th>Won</th><th>Drew</th><th>Lost</th><th>Win %</th><th>Draw %</th><th>Loss %</th><th>Price implies</th><th>Gap</th><th>Profit per 1</th><th>Avg goals</th><th>Over 2.5</th><th>BTTS</th></tr>';
         body = rows.map(line).join('') + line(total);
-        sum.textContent = `${total.n.toLocaleString()} team prices from ${new Set(obsAll.map(o => o.r.id)).size.toLocaleString()} matches. Gap = win % minus the win chance the price implies (bookmaker margin removed). Profit per 1 = betting every team in the band to win. Greyed bands have fewer than ${f.minN} teams.`;
+        sum.textContent = `${total.n.toLocaleString()} team prices from ${new Set(obsAll.map(o => o.r.id)).size.toLocaleString()} matches. Gap = win % minus the win chance the price implies (bookmaker margin removed). Profit per 1 = betting every team in the band to win. Greyed bands have fewer than ${f.minN} teams. Double-tap a row to list its matches.`;
     } else {
         const { rows, total } = opAggregateDraws(all, f);
         if (!total.n) { sum.textContent = ''; res.innerHTML = '<div style="opacity:.75; padding: 6px 0;">Nothing matches these filters.</div>'; opLookup(); return; }
         const line = r => {
             const dr = 100 * r.d / r.n, imp = 100 * r.imp / r.n, [lo, hi] = opWilson(r.d, r.n), gap = dr - imp, pr = r.profit / r.n;
-            return `<tr class="${r.n < f.minN ? 'op-low' : ''}${r.i === -2 ? ' op-total' : ''}"><td>${r.label}</td><td>${r.n}</td><td>${r.d}</td><td>${dr.toFixed(1)}% <span class="op-pm">±${(50 * (hi - lo)).toFixed(1)}</span></td><td>${imp.toFixed(1)}%</td><td class="${gap > 0.05 ? 'op-pos' : gap < -0.05 ? 'op-neg' : ''}">${sgn(gap)}</td><td class="${pr > 0.0005 ? 'op-pos' : pr < -0.0005 ? 'op-neg' : ''}">${pr > 0 ? '+' : ''}${pr.toFixed(2)}</td><td>${(r.goals / r.n).toFixed(2)}</td><td>${pct(r.o25, r.n)}</td><td>${pct(r.btts, r.n)}</td></tr>`;
+            return `<tr class="op-row ${r.n < f.minN ? 'op-low' : ''}${r.i === -2 ? ' op-total' : ''}" data-b="${r.i}" onclick="opRowTap(this)" title="Double-tap to list these matches"><td>${r.label}</td><td>${r.n}</td><td>${r.d}</td><td>${dr.toFixed(1)}% <span class="op-pm">±${(50 * (hi - lo)).toFixed(1)}</span></td><td>${imp.toFixed(1)}%</td><td class="${gap > 0.05 ? 'op-pos' : gap < -0.05 ? 'op-neg' : ''}">${sgn(gap)}</td><td class="${pr > 0.0005 ? 'op-pos' : pr < -0.0005 ? 'op-neg' : ''}">${pr > 0 ? '+' : ''}${pr.toFixed(2)}</td><td>${(r.goals / r.n).toFixed(2)}</td><td>${pct(r.o25, r.n)}</td><td>${pct(r.btts, r.n)}</td></tr>`;
         };
         head = '<tr><th>Draw price</th><th>Matches</th><th>Drawn</th><th>Draw %</th><th>Price implies</th><th>Gap</th><th>Profit per 1</th><th>Avg goals</th><th>Over 2.5</th><th>BTTS</th></tr>';
         body = rows.map(line).join('') + line(total);
-        sum.textContent = `${total.n.toLocaleString()} matches with a draw price. Profit per 1 = betting the draw in every match of the band.`;
+        sum.textContent = `${total.n.toLocaleString()} matches with a draw price. Profit per 1 = betting the draw in every match of the band. Double-tap a row to list its matches.`;
     }
     res.innerHTML = `<table class="op-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
     opLookup();
+}
+// ---- double-tap a band row: the matches behind its numbers, in the league-table popup ----
+let opLastTap = { b: null, t: 0 };
+function opRowTap(tr) {
+    const b = tr.dataset.b, now = Date.now();
+    document.querySelectorAll('#opResult tr.op-sel').forEach(x => x.classList.remove('op-sel'));
+    tr.classList.add('op-sel');                                               // first tap: just mark the row
+    if (opLastTap.b === b && now - opLastTap.t < 450) { opLastTap = { b: null, t: 0 }; opShowBandMatches(Number(b)); return; }
+    opLastTap = { b, t: now };
+}
+async function opShowBandMatches(bi) {
+    const f = opFilters(), all = await opGetAll();
+    let items;
+    if (f.mode === 'draw') items = opSelect(all, f).filter(r => r.px > 1 && (bi === -2 || opBandOf(r.px, f.step) === bi)).map(r => ({ r, price: r.px, res: r.hs === r.as ? 'D' : 'N', side: 'x' }));
+    else items = opObservations(all, f).filter(o => bi === -2 || opBandOf(o.price, f.step) === bi).map(o => ({ r: o.r, price: o.price, res: o.res, side: o.side }));
+    items.sort((a, b) => b.r.d.localeCompare(a.r.d) || String(a.r.id).localeCompare(String(b.r.id)));      // newest first
+    window.opPopupState = { items, mode: f.mode, filter: 'all', label: bi === -2 ? 'all prices' : opBandLabel(bi, f.step) };
+    opRenderPopup(true);
+}
+function opPopupFilter(k) { if (window.opPopupState) { window.opPopupState.filter = k; opRenderPopup(false); } }
+function opRenderPopup(open) {
+    const st = window.opPopupState; if (!st) return;
+    const esc = x => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    const cnt = k => st.items.filter(i => i.res === k).length;
+    const draw = st.mode === 'draw';
+    const chips = draw ? [['all', 'All', st.items.length], ['D', 'Drawn', cnt('D')], ['N', 'Not drawn', cnt('N')]] : [['all', 'All', st.items.length], ['W', 'Won', cnt('W')], ['D', 'Drew', cnt('D')], ['L', 'Lost', cnt('L')]];
+    const shown = st.filter === 'all' ? st.items : st.items.filter(i => i.res === st.filter);
+    const CAP = 300;
+    const rows = shown.slice(0, CAP).map(i => {
+        const r = i.r, home = i.side === 'home', away = i.side === 'away';
+        const resBadge = `<span class="op-res op-res-${i.res}" title="${{ W: 'Won', D: draw ? 'Drawn' : 'Drew', L: 'Lost', N: 'Not drawn' }[i.res]}">${i.res === 'N' ? '–' : i.res}</span>`;
+        const price = draw ? `X @ ${i.price}` : `@ ${i.price}`;
+        return `<div style="padding: 4px 0; border-bottom: 1px solid rgba(128,128,128,.25);">${resBadge}<small>${esc(r.d.slice(5))}</small> <span class="${home ? 'op-me' : ''}">${esc(r.h)}</span> <b>${r.hs}–${r.as}</b> <span class="${away ? 'op-me' : ''}">${esc(r.a)}</span> <small>${price}</small><br><small style="opacity:.7;">${esc(r.n)}${draw ? ` · 1 ${r.p1} / 2 ${r.p2}` : ''}</small></div>`;
+    }).join('');
+    const noun = draw ? 'matches' : 'teams';
+    const html = `<div style="margin-bottom: 6px;">${chips.map(([k, l, n]) => `<button type="button" class="op-chip ${st.filter === k ? 'on' : ''}" onclick="opPopupFilter('${k}')">${l} (${n})</button>`).join('')}</div>
+        <div style="max-height: 60vh; overflow-y: auto; font-size: 13px;">${rows || '<div style="padding:6px;">Nothing here.</div>'}${shown.length > CAP ? `<div style="padding: 6px; opacity: .75;">… ${shown.length - CAP} older ones not shown (newest ${CAP} listed). Narrow the filters above to see fewer.</div>` : ''}</div>`;
+    const title = st.label === 'all prices' ? `${draw ? 'All draw prices' : 'All team prices'} - ${st.items.length} ${noun}` : `${draw ? 'Draw price' : 'Team price'} ${st.label} - ${st.items.length} ${noun}`;
+    if (open) mbdOpenLeaguePopup(title, html); else document.getElementById('leagueTableContent').innerHTML = html;
 }
 async function opLookup() {
     const out = document.getElementById('opLookResult'); if (!out) return;
