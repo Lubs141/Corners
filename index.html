@@ -1643,6 +1643,10 @@
         .mkt-count { display: block; opacity: .65; position: sticky; bottom: 0; }
         .mbd-head-label.mbd-added { color: #198754; }
         body.dark-mode .mbd-head-label.mbd-added, .mbd-head-label.mbd-added.on-dark { color: #5ddc92; }
+        .mbd-nonsoccer .mbd-soccer-only { display: none !important; }
+        #mbdBox:not(.mbd-nonsoccer) .mbd-nonsoccer-only { display: none; }
+        #mbdBox.mbd-nonsoccer .mbd-row-match > input[type=checkbox], #mbdBox.mbd-nonsoccer .mbd-head-btns { display: none; }
+        #mbdBox.mbd-nonsoccer .mbd-comp { text-decoration: none; cursor: default; }
         .mbd-comp { display: block; font-size: 11px; opacity: .7; font-weight: normal; text-decoration: underline dotted; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
         .op-table { border-collapse: collapse; width: 100%; font-size: 12px; }
         .op-table th, .op-table td { padding: 4px 6px; text-align: right; white-space: nowrap; border-bottom: 1px solid rgba(128,128,128,.25); }
@@ -3185,6 +3189,18 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                     <div id="mbdBody">
                         <div class="mbd-help">Fetches <b>all</b> football matches of a day, or of a date range (1 API request per day), grouped by competition. Tick matches and add them as team cards - each card keeps that exact match, so a cup match isn't swapped for the team's league fixture.</div>
                         <div class="mbd-row">
+                            <label class="mbd-check">Sport:
+                                <select id="mbdSport" onchange="mbdSportChanged()" style="padding: 6px; width: auto;">
+                                    <option value="soccer">⚽ Soccer</option>
+                                    <option value="tennis">🎾 Tennis</option>
+                                    <option value="basketball">🏀 Basketball</option>
+                                    <option value="volleyball">🏐 Volleyball</option>
+                                </select>
+                            </label>
+                            <label class="mbd-check mbd-nonsoccer-only" title="The sport number the API uses. It follows Flashscore's numbering; if the list shows another sport, correct it here.">API sport id <input type="number" id="mbdSportIdInput" min="1" onchange="mbdSportIdChanged()" style="width: 64px; padding: 6px;"></label>
+                        </div>
+                        <div class="mbd-help mbd-nonsoccer-only" id="mbdSportHint"></div>
+                        <div class="mbd-row">
                             <input type="date" id="mbdDate" oninput="mbdRangeHint()" style="padding: 8px;">
                             <label class="mbd-check" title="Fetch several days at once (1 API request per day) and show them as one list"><input type="checkbox" id="mbdRangeOn" onchange="mbdRangeToggle()"> date range</label>
                             <span id="mbdRangeWrap" style="display: none;">to <input type="date" id="mbdDateTo" oninput="mbdRangeHint()" style="padding: 8px;"></span>
@@ -3230,9 +3246,9 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                         </div>
                         <div class="mbd-row">
                             <span class="mbd-check"><b>Show:</b></span>
-                            <label class="mbd-check"><input type="checkbox" id="mbdIncCups" checked onchange="mbdRender()"> 🏆 Cups &amp; tournaments</label>
-                            <label class="mbd-check"><input type="checkbox" id="mbdIncLeagues" checked onchange="mbdRender()"> ⚽ League matches</label>
-                            <label class="mbd-check"><input type="checkbox" id="mbdIncFriendly" onchange="mbdRender()"> 🤝 Friendlies</label>
+                            <label class="mbd-check mbd-soccer-only"><input type="checkbox" id="mbdIncCups" checked onchange="mbdRender()"> 🏆 Cups &amp; tournaments</label>
+                            <label class="mbd-check mbd-soccer-only"><input type="checkbox" id="mbdIncLeagues" checked onchange="mbdRender()"> ⚽ League matches</label>
+                            <label class="mbd-check mbd-soccer-only"><input type="checkbox" id="mbdIncFriendly" onchange="mbdRender()"> 🤝 Friendlies</label>
                             <label class="mbd-check" title="Matches the bookmakers have no 1X2 price for (common in lower leagues and friendlies). Untick to hide them."><input type="checkbox" id="mbdIncNoOdds" checked onchange="mbdRender()"> 📭 Without odds</label>
                         </div>
                         <div class="mbd-row">
@@ -3246,18 +3262,18 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                             <button type="button" class="btn btn-secondary btn-small" onclick="mbdFetch(true)" title="Fetch this date again from the API">🔄</button>
                         </div>
                         <div id="mbdStatus" class="mbd-status"></div>
-                        <div id="mbdLegend" class="mbd-legend" style="display: none;">Prices: <span class="mbd-px-fav"><b>favourite</b></span> · <span class="mbd-px-draw"><b>draw</b></span> · <span class="mbd-px-dog"><b>underdog</b></span> · <span class="mbd-px-even"><b>equal</b></span> &nbsp;(<i style="font-style:normal;border:1px solid currentColor;border-radius:4px;padding:0 3px;font-size:10px;">1</i> home, <i style="font-style:normal;border:1px solid currentColor;border-radius:4px;padding:0 3px;font-size:10px;">X</i> draw, <i style="font-style:normal;border:1px solid currentColor;border-radius:4px;padding:0 3px;font-size:10px;">2</i> away)</div>
+                        <div id="mbdLegend" class="mbd-legend" style="display: none;">Prices: <span class="mbd-px-fav"><b>favourite</b></span> · <span class="mbd-px-draw mbd-soccer-only"><b>draw</b></span><span class="mbd-soccer-only"> · </span><span class="mbd-px-dog"><b>underdog</b></span> · <span class="mbd-px-even"><b>equal</b></span> &nbsp;(<i style="font-style:normal;border:1px solid currentColor;border-radius:4px;padding:0 3px;font-size:10px;">1</i> home, <span class="mbd-soccer-only"><i style="font-style:normal;border:1px solid currentColor;border-radius:4px;padding:0 3px;font-size:10px;">X</i> draw, </span><i style="font-style:normal;border:1px solid currentColor;border-radius:4px;padding:0 3px;font-size:10px;">2</i> away)</div>
                         <div id="mbdList" class="mbd-list"></div>
-                        <div class="mbd-row">
+                        <div class="mbd-row mbd-soccer-only">
                             <label class="mbd-check">Teams:
                                 <select id="mbdSide" style="padding: 6px; width: auto;"><option value="both">both teams</option><option value="home">home team only</option><option value="away">away team only</option></select>
                             </label>
                             <label class="mbd-check"><input type="checkbox" id="mbdLoadOdds"> Also load odds (1 request per match)</label>
                         </div>
-                        <div class="mbd-row">
+                        <div class="mbd-row mbd-soccer-only">
                             <label class="mbd-check" title="When you add teams, their league tables are fetched and saved for you, so the cards come out complete. Tables already saved are skipped."><input type="checkbox" id="mbdAutoTables" onchange="mbdAutoTablesChanged()"> 🔄 Auto-fetch &amp; save the league tables of added teams <small>(about 2 requests per league; +1 per team from a cup match)</small></label>
                         </div>
-                        <button type="button" class="btn btn-primary" id="mbdAddBtn" style="width: 100%;" onclick="mbdAddTicked()">✅ Add ticked matches as team cards (0)</button>
+                        <button type="button" class="btn btn-primary mbd-soccer-only" id="mbdAddBtn" style="width: 100%;" onclick="mbdAddTicked()">✅ Add ticked matches as team cards (0)</button>
                     </div>
                 </div>
 
@@ -3286,9 +3302,9 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                         <hr style="opacity: .3; margin: 10px 0;">
                         <div class="mbd-row"><b>Show:</b>
                             <label class="mbd-check"><input type="radio" name="opMode" value="team" checked onchange="opRender()"> team price (1 / 2)</label>
-                            <label class="mbd-check"><input type="radio" name="opMode" value="draw" onchange="opRender()"> draw price (X)</label>
+                            <label class="mbd-check mbd-soccer-only"><input type="radio" name="opMode" value="draw" onchange="opRender()"> draw price (X)</label>
                         </div>
-                        <div class="mbd-row"><b>Competitions:</b>
+                        <div class="mbd-row mbd-soccer-only"><b>Competitions:</b>
                             <label class="mbd-check"><input type="checkbox" id="opKLeague" checked onchange="opRender()"> ⚽ league</label>
                             <label class="mbd-check"><input type="checkbox" id="opKCup" checked onchange="opRender()"> 🏆 cups &amp; tournaments</label>
                             <label class="mbd-check"><input type="checkbox" id="opKFriendly" onchange="opRender()"> 🤝 friendlies</label>
@@ -22144,6 +22160,7 @@ function toggleMbdPanel() {
     mbdRestorePanel();
 }
 function mbdKind(m) {                    // 'friendly' | 'league' | 'cup' (cups, European, tournaments, qualifiers, trophies)
+    if (!mbdIsSoccer()) return 'league';  // those categories are soccer ideas: every other-sport match counts as one kind
     if (isFriendlyFixture(m)) return 'friendly';
     return isDomesticLeagueFixture(m) ? 'league' : 'cup';
 }
@@ -22202,15 +22219,67 @@ function mbdOddsHtml(m) {
         t2 = homeFav ? 'Away win price - the underdog' : 'Away win price - the favourite';
     }
     const part = (lab, k, cls, title) => `<span class="mbd-px ${cls}" title="${e(title)}"><i>${lab}</i><b>${e(val(k))}</b></span>`;
-    return [part('1', '1', c1, t1), part('X', 'X', 'mbd-px-draw', 'Draw price'), part('2', '2', c2, t2)].join('<span class="mbd-px-sep">·</span>');
+    const parts = [part('1', '1', c1, t1)];
+    if (o['X'] !== undefined) parts.push(part('X', 'X', 'mbd-px-draw', 'Draw price'));          // two-way sports have no draw price
+    parts.push(part('2', '2', c2, t2));
+    return parts.join('<span class="mbd-px-sep">·</span>');
 }
 function mbdOddsText(m) {
     const o = m.odds;
     if (!o || (o['1'] === undefined && o[1] === undefined)) return '';
     const g = k => (o[k] !== undefined ? o[k] : '-');
-    return `1 ${g('1')} · X ${g('X')} · 2 ${g('2')}`;
+    return o['X'] !== undefined ? `1 ${g('1')} · X ${g('X')} · 2 ${g('2')}` : `1 ${g('1')} · 2 ${g('2')}`;
 }
 
+// ---- sports: the day list, its prices and results work for other sports too (2-way prices, no draw); team cards, standings and the engine stay soccer-only ----
+const SPORTS = {
+    soccer: { id: 1, label: '⚽ Soccer', unit: 'goals' }, tennis: { id: 2, label: '🎾 Tennis', unit: 'sets' },
+    basketball: { id: 3, label: '🏀 Basketball', unit: 'points' }, volleyball: { id: 12, label: '🏐 Volleyball', unit: 'sets' }
+};
+const SPORT_KEY = 'soccer_betting_mbd_sport', SPORT_IDS_KEY = 'soccer_betting_sport_ids';
+function mbdSport() { const v = (document.getElementById('mbdSport') || {}).value; return SPORTS[v] ? v : 'soccer'; }
+function mbdIsSoccer() { return mbdSport() === 'soccer'; }
+function mbdSportId(sport) {
+    sport = sport || mbdSport();
+    if (sport === 'soccer') return 1;
+    try { const o = JSON.parse(localStorage.getItem(SPORT_IDS_KEY) || '{}'), v = parseInt(o[sport]); if (v > 0) return v; } catch (e) { /* default */ }
+    return SPORTS[sport].id;
+}
+function mbdCacheKey(date, sport) { sport = sport || mbdSport(); return sport === 'soccer' ? date : `${sport}:${date}`; }
+function mbdSportIdChanged() {
+    const sport = mbdSport(), v = parseInt((document.getElementById('mbdSportIdInput') || {}).value);
+    if (sport === 'soccer' || !(v > 0)) return;
+    try { const o = JSON.parse(localStorage.getItem(SPORT_IDS_KEY) || '{}'); o[sport] = v; localStorage.setItem(SPORT_IDS_KEY, JSON.stringify(o)); } catch (e) { /* not remembered */ }
+    Object.keys(mbdCache).filter(k => k.startsWith(sport + ':')).forEach(k => delete mbdCache[k]);      // days fetched with the old id are no longer valid
+    mbdMatches = []; mbdFetchedDate = ''; mbdSelection.clear(); mbdRender(); mbdRangeHint();
+}
+function mbdApplySportUI() {
+    const sport = mbdSport(), cfg = SPORTS[sport], soccer = sport === 'soccer';
+    ['mbdBox', 'oddsPerfSection'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.toggle('mbd-nonsoccer', !soccer); });
+    const idIn = document.getElementById('mbdSportIdInput'); if (idIn) idIn.value = mbdSportId(sport);
+    const hint = document.getElementById('mbdSportHint');
+    if (hint) hint.textContent = soccer ? '' : `${cfg.label}: browse the day's matches, results and prices, sort and filter by price, and build price history in the panel below. Team cards, standings and the engine are soccer only. Prices are two-way here, so there is no draw. Use 🔍 Check in the Odds Performance panel to see what the API returns for this sport.`;
+    const side = document.getElementById('mbdSortSide');                         // no draw price in two-way sports
+    if (side) {
+        const has = !!side.querySelector('option[value="draw"]');
+        if (!soccer && has) { if (side.value === 'draw') side.value = 'fav'; side.querySelector('option[value="draw"]').remove(); }
+        if (soccer && !has) { const o = document.createElement('option'); o.value = 'draw'; o.textContent = 'the draw (X)'; side.insertBefore(o, side.querySelector('option[value="all"]')); }
+    }
+    if (!soccer) { const r = document.querySelector('input[name="opMode"][value="team"]'); if (r) r.checked = true; }
+}
+function mbdSportChanged() {
+    try { localStorage.setItem(SPORT_KEY, mbdSport()); } catch (e) { /* not remembered */ }
+    mbdMatches = []; mbdFetchedDate = ''; mbdSelection.clear(); mbdOpenGroups.clear();
+    mbdApplySportUI(); mbdRangeHint(); mbdRender();
+    opBuildHistIndex(); opRefreshStored(); opRender();
+}
+(function mbdSportInit() {
+    const run = () => {
+        try { const v = localStorage.getItem(SPORT_KEY), sel = document.getElementById('mbdSport'); if (sel && SPORTS[v]) sel.value = v; } catch (e) { /* soccer */ }
+        mbdApplySportUI();
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+})();
 const MBD_MAX_RANGE = 14;           // days per fetch (1 API request each)
 // the dates chosen in the picker: one day, or from..to when "date range" is ticked
 function mbdRangeDays() {
@@ -22237,7 +22306,7 @@ function mbdRangeHint() {
     if (!on) { el.style.display = 'none'; return; }
     const R = mbdRangeDays();
     if (!R.valid) { el.style.display = ''; el.textContent = 'Pick the first and last date.'; return; }
-    const cached = R.days.filter(d => mbdCache[d]).length;
+    const cached = R.days.filter(d => mbdCache[mbdCacheKey(d)]).length;
     el.style.display = '';
     el.textContent = R.days.length > MBD_MAX_RANGE ? `⚠️ ${R.days.length} days is too many: the limit is ${MBD_MAX_RANGE} days per fetch.`
         : `${R.days.length} day${R.days.length === 1 ? '' : 's'} = up to ${R.days.length} API request${R.days.length === 1 ? '' : 's'}${cached ? ` (${cached} already fetched, reused)` : ''}.`;
@@ -22252,7 +22321,7 @@ async function mbdFetchDay(date, status, prefix) {
     for (const tz of zones) {
         if (status) status.textContent = `⏳ ${prefix}Fetching matches for ${date} (time zone ${tz})…`;
         for (let attempt = 0; attempt < 3; attempt++) {
-            response = await apiFetch(`${API_BASE_URL}/matches/list-by-date?sport_id=1&date=${encodeURIComponent(date)}&timezone=${encodeURIComponent(tz)}`, { method: 'GET', headers: API_HEADERS });
+            response = await apiFetch(`${API_BASE_URL}/matches/list-by-date?sport_id=${mbdSportId()}&date=${encodeURIComponent(date)}&timezone=${encodeURIComponent(tz)}`, { method: 'GET', headers: API_HEADERS });
             if (response.status !== 429) break;
             if (status) status.textContent = `⏳ ${prefix}Rate limit - waiting a moment before retrying ${date}…`;
             await new Promise(r => setTimeout(r, 2500 * (attempt + 1)));
@@ -22282,11 +22351,11 @@ async function mbdFetch(force) {
     if (!R.valid) { showAlert('Pick a date first.', 'warning'); return; }
     if (R.days.length > MBD_MAX_RANGE) { showAlert(`A date range is limited to ${MBD_MAX_RANGE} days (1 API request per day). Shorten it or fetch it in parts.`, 'warning'); return; }
     const status = document.getElementById('mbdStatus');
-    const todo = R.days.filter(d => force || !mbdCache[d]);
+    const todo = R.days.filter(d => force || !mbdCache[mbdCacheKey(d)]);
     if (todo.length > 3 && !confirm(`Fetching ${R.days.length} days uses ${todo.length} API request${todo.length === 1 ? '' : 's'}. Continue?`)) return;
     const showCached = () => {
         const seen = new Set(), merged = [];
-        R.days.forEach(d => (mbdCache[d] || []).forEach(m => { if (!seen.has(m.match_id)) { seen.add(m.match_id); merged.push(m); } }));
+        R.days.forEach(d => (mbdCache[mbdCacheKey(d)] || []).forEach(m => { if (!seen.has(m.match_id)) { seen.add(m.match_id); merged.push(m); } }));
         mbdMatches = merged;
         mbdFetchedDate = R.days.length > 1 ? `${R.from} → ${R.to}` : R.from;
     };
@@ -22298,7 +22367,7 @@ async function mbdFetch(force) {
             const prefix = todo.length > 1 ? `(day ${i + 1} of ${todo.length}) ` : '';
             try {
                 const r = await mbdFetchDay(todo[i], status, prefix);
-                mbdCache[todo[i]] = r.flat; got++;
+                mbdCache[mbdCacheKey(todo[i])] = r.flat; got++;
                 if (!r.sameOffset) usedBerlin = true;
             } catch (e) {
                 if (e instanceof ApiDisabledError) throw e;
@@ -22516,7 +22585,7 @@ function mbdRender() {
     const noOdds = mbdMatches.filter(m => !mbdHasOdds(m)).length;
     const states = { notStarted: 0, live: 0, finished: 0 };
     mbdMatches.forEach(m => { states[mbdStatusKind(m)]++; });
-    if (status) status.textContent = `${mbdFetchedDate}: ${mbdMatches.length} matches (${kinds.cup} cups / tournaments, ${kinds.league} league, ${kinds.friendly} friendlies; ${noOdds} without odds; ${states.notStarted} not started, ${states.live} live, ${states.finished} finished). Showing ${visible.length} in ${compCount} competition${compCount === 1 ? '' : 's'}.${mbdRangeNote()}${mbdZoneNote}`;
+    if (status) status.textContent = `${mbdFetchedDate}: ${mbdMatches.length} matches (${mbdIsSoccer() ? `${kinds.cup} cups / tournaments, ${kinds.league} league, ${kinds.friendly} friendlies; ` : ''}${noOdds} without odds; ${states.notStarted} not started, ${states.live} live, ${states.finished} finished). Showing ${visible.length} in ${compCount} competition${compCount === 1 ? '' : 's'}.${mbdRangeNote()}${mbdZoneNote}`;
     if (!groups.length) {
         list.innerHTML = '<div class="mbd-empty">No matches fit the filters. Tick another type (cups, leagues, friendlies, without odds), tick another status (not started, live, finished), or search for another name.</div>';
         mbdUpdateBar(); return;
@@ -22533,7 +22602,7 @@ function mbdRender() {
                 <span class="mbd-teams">${esc(m.home_team.name)} <small>vs</small> ${esc(m.away_team.name)}${g.flat ? `<small class="mbd-comp" data-mid="${esc(m.match_id)}" onclick="event.preventDefault(); mbdCompTap(this)" title="Double-tap to see this competition's standings with this fixture's teams banded">${esc(m.tournament.full_name || m.tournament.name)}</small>` : ''}</span>
                 ${st ? `<span class="mbd-chip">${esc(st)}</span>` : ''}${od ? `<small class="mbd-odds">${mbdOddsHtml(m)}</small>` : ''}${od && histOn ? mbdHistHtml(m) : ''}</label>`;
         }).join('') : '';
-        return `<div class="mbd-group"><div class="mbd-group-head" data-g="${esc(g.key)}" onclick="mbdToggleGroup(this.dataset.g)"><span class="mbd-head-label ${!g.flat && mbdGroupAddedCount(g.items, addedIdx) ? 'mbd-added' : ''}" title="${esc(mbdAddedTitle(mbdGroupAddedCount(g.items, addedIdx), g.items.length))}">${open ? '▾' : '▸'} ${esc(g.label)} <b>(${g.items.length}${ticked ? `, ${ticked} ticked` : ''})</b></span><span class="mbd-head-btns">${g.flat ? '' : `<button type="button" class="mbd-mini mbd-stand-btn ${mbdStandings[g.key] ? 'on' : ''}" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdToggleStandings(this.dataset.g)" title="Show this competition's standings table (2 API requests) - you can save it">📊</button>`}<button type="button" class="mbd-mini" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdTickGroup(this.dataset.g)" title="Tick / untick every match shown in this competition">all</button></span></div>${mbdStandingsPanelHtml(g)}${rows}</div>`;
+        return `<div class="mbd-group"><div class="mbd-group-head" data-g="${esc(g.key)}" onclick="mbdToggleGroup(this.dataset.g)"><span class="mbd-head-label ${!g.flat && mbdGroupAddedCount(g.items, addedIdx) ? 'mbd-added' : ''}" title="${esc(mbdAddedTitle(mbdGroupAddedCount(g.items, addedIdx), g.items.length))}">${open ? '▾' : '▸'} ${esc(g.label)} <b>(${g.items.length}${ticked ? `, ${ticked} ticked` : ''})</b></span><span class="mbd-head-btns">${g.flat || !mbdIsSoccer() ? '' : `<button type="button" class="mbd-mini mbd-stand-btn ${mbdStandings[g.key] ? 'on' : ''}" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdToggleStandings(this.dataset.g)" title="Show this competition's standings table (2 API requests) - you can save it">📊</button>`}<button type="button" class="mbd-mini" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdTickGroup(this.dataset.g)" title="Tick / untick every match shown in this competition">all</button></span></div>${mbdStandingsPanelHtml(g)}${rows}</div>`;
     }).join('');
     mbdUpdateBar();
 }
@@ -22625,7 +22694,7 @@ function mbdMarkAddedGroups() {
 }
 // ================= Odds Performance: how teams priced at a given 1X2 price actually did =================
 const OP_DB = 'soccer_betting_odds_perf_v1';
-let opMem = { matches: new Map(), dates: new Map() }, opUseMem = false, opDbPromise = null, opAllCache = null, opRunning = false, opStopFlag = false;
+let opMem = { matches: new Map(), dates: new Map() }, opUseMem = false, opDbPromise = null, opAllCache = null, opSportCache = {}, opRunning = false, opStopFlag = false;
 const opSleep = ms => new Promise(r => setTimeout(r, ms));
 function opDb() {
     if (opDbPromise) return opDbPromise;
@@ -22645,7 +22714,7 @@ function opDb() {
 }
 function opReq(rq) { return new Promise((res, rej) => { rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); }); }
 async function opPutMatches(recs) {
-    opAllCache = null;
+    opAllCache = null; opSportCache = {};
     const db = await opDb();
     if (!db) { recs.forEach(r => opMem.matches.set(r.id, r)); return; }
     await new Promise((res, rej) => { const tx = db.transaction('matches', 'readwrite'); const st = tx.objectStore('matches'); recs.forEach(r => st.put(r)); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
@@ -22655,28 +22724,50 @@ async function opPutDate(rec) {
     if (!db) { opMem.dates.set(rec.d, rec); return; }
     await opReq(db.transaction('dates', 'readwrite').objectStore('dates').put(rec));
 }
-async function opGetAll() {
-    if (opAllCache) return opAllCache;
-    const db = await opDb();
-    opAllCache = db ? await opReq(db.transaction('matches').objectStore('matches').getAll()) : [...opMem.matches.values()];
-    return opAllCache;
+async function opGetAll(sport) {                 // the stored matches of one sport (records without a sport tag are soccer)
+    sport = sport || mbdSport();
+    if (opSportCache[sport]) return opSportCache[sport];
+    if (!opAllCache) {
+        const db = await opDb();
+        opAllCache = db ? await opReq(db.transaction('matches').objectStore('matches').getAll()) : [...opMem.matches.values()];
+    }
+    opSportCache[sport] = opAllCache.filter(r => (r.s || 'soccer') === sport);
+    return opSportCache[sport];
 }
-async function opGetDates() {
+function opDateKey(d, sport) { return sport === 'soccer' ? d : `${sport}:${d}`; }
+function opDateKeyIsSport(k, sport) { k = String(k); return sport === 'soccer' ? !k.includes(':') : k.startsWith(sport + ':'); }
+async function opGetDates(sport) {               // fetched days of one sport -> Map(date, record)
+    sport = sport || mbdSport();
     const db = await opDb();
     const list = db ? await opReq(db.transaction('dates').objectStore('dates').getAll()) : [...opMem.dates.values()];
-    return new Map(list.map(x => [x.d, x]));
+    const out = new Map();
+    list.forEach(x => { if (opDateKeyIsSport(x.d, sport)) out.set(sport === 'soccer' ? x.d : x.d.slice(sport.length + 1), x); });
+    return out;
 }
 async function opClearHistory() {
-    if (!confirm('Delete all stored odds history? It can be fetched again (1 API request per day).')) return;
-    opAllCache = null;
+    const sport = mbdSport();
+    if (!confirm(`Delete the stored ${SPORTS[sport].label} odds history? It can be fetched again (1 API request per day).`)) return;
+    opAllCache = null; opSportCache = {};
     const db = await opDb();
-    if (!db) { opMem = { matches: new Map(), dates: new Map() }; }
-    else await new Promise((res, rej) => { const tx = db.transaction(['matches', 'dates'], 'readwrite'); tx.objectStore('matches').clear(); tx.objectStore('dates').clear(); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+    if (!db) {
+        [...opMem.matches.values()].filter(r => (r.s || 'soccer') === sport).forEach(r => opMem.matches.delete(r.id));
+        [...opMem.dates.keys()].filter(k => opDateKeyIsSport(k, sport)).forEach(k => opMem.dates.delete(k));
+    } else {
+        const rows = await opReq(db.transaction('matches').objectStore('matches').getAll());
+        const keys = await opReq(db.transaction('dates').objectStore('dates').getAllKeys());
+        await new Promise((res, rej) => {
+            const tx = db.transaction(['matches', 'dates'], 'readwrite');
+            rows.filter(r => (r.s || 'soccer') === sport).forEach(r => tx.objectStore('matches').delete(r.id));
+            keys.filter(k => opDateKeyIsSport(k, sport)).forEach(k => tx.objectStore('dates').delete(k));
+            tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+        });
+    }
     document.getElementById('opProbeOut').innerHTML = ''; document.getElementById('opProgress').textContent = '';
     await opRefreshStored(); await opRender();
 }
 // one compact record per finished, priced match (null when it can't be used)
-function opRecord(m, date) {
+function opRecord(m, date, sport) {
+    sport = sport || 'soccer';
     const st = m.match_status || {}, sc = m.scores, o = m.odds;
     if (!st.is_finished || !sc || sc.home === null || sc.home === undefined || sc.away === null || sc.away === undefined) return null;
     const hs = Number(sc.home), as = Number(sc.away);
@@ -22684,18 +22775,19 @@ function opRecord(m, date) {
     const p1 = parseFloat(o['1']), px = parseFloat(o['X']), p2 = parseFloat(o['2']);
     if (!(p1 > 1) || !(p2 > 1)) return null;
     const t = m.tournament || {};
-    return { id: m.match_id, d: date, c: t.tournament_url || t.full_name || '', n: `${t.country_name ? t.country_name + ' - ' : ''}${t.name || t.full_name || ''}`, k: mbdKind(m),
+    return { id: m.match_id, d: date, c: t.tournament_url || t.full_name || '', n: `${t.country_name ? t.country_name + ' - ' : ''}${t.name || t.full_name || ''}`, k: sport === 'soccer' ? mbdKind(m) : 'league', s: sport,
         h: m.home_team.name, a: m.away_team.name, p1, px: px > 1 ? px : 0, p2, hs, as };
 }
 // the day list for one date (same request, time zones and flattening as the fixtures picker); reuses what the picker already fetched
-async function opFetchDay(date) {
-    if (mbdCache[date]) return mbdCache[date];
+async function opFetchDay(date, sport) {
+    sport = sport || mbdSport();
+    if (mbdCache[mbdCacheKey(date, sport)]) return mbdCache[mbdCacheKey(date, sport)];
     let remembered = ''; try { remembered = localStorage.getItem(MBD_TZ_KEY) || ''; } catch (e) { /* ignore */ }
     const zones = [remembered, 'Africa/Nairobi', 'Europe/Istanbul', APP_TIME_ZONE, 'Europe/Berlin'].filter((z, i, a) => z && a.indexOf(z) === i);
     let response = null, usedZone = '';
     for (const tz of zones) {
         for (let attempt = 0; attempt < 3; attempt++) {
-            response = await apiFetch(`${API_BASE_URL}/matches/list-by-date?sport_id=1&date=${encodeURIComponent(date)}&timezone=${encodeURIComponent(tz)}`, { method: 'GET', headers: API_HEADERS });
+            response = await apiFetch(`${API_BASE_URL}/matches/list-by-date?sport_id=${mbdSportId(sport)}&date=${encodeURIComponent(date)}&timezone=${encodeURIComponent(tz)}`, { method: 'GET', headers: API_HEADERS });
             if (response.status !== 429) break;
             await opSleep(2500 * (attempt + 1));               // rate limit: wait and try again
         }
@@ -22715,7 +22807,7 @@ async function opRefreshStored() {
     const el = document.getElementById('opStored'); if (!el) return;
     const all = await opGetAll(), dates = await opGetDates();
     const ds = [...dates.keys()].sort();
-    el.textContent = all.length ? `· ${all.length.toLocaleString()} matches stored, ${ds.length} day${ds.length === 1 ? '' : 's'}${ds.length ? ` (${ds[0]} → ${ds[ds.length - 1]})` : ''}` : '· no history yet';
+    el.textContent = all.length ? `· ${mbdIsSoccer() ? '' : SPORTS[mbdSport()].label + ': '}${all.length.toLocaleString()} matches stored, ${ds.length} day${ds.length === 1 ? '' : 's'}${ds.length ? ` (${ds[0]} → ${ds[ds.length - 1]})` : ''}` : '· no history yet';
 }
 function opStop() { opStopFlag = true; }
 async function opBuildHistory() {
@@ -22725,7 +22817,8 @@ async function opBuildHistory() {
     const days = Math.max(1, Math.min(120, parseInt((document.getElementById('opDays') || {}).value) || 30));
     const end = (document.getElementById('opTo') || {}).value || opYesterday();
     const refetch = !!(document.getElementById('opRefetch') || {}).checked;
-    const stored = await opGetDates();
+    const sport = mbdSport();
+    const stored = await opGetDates(sport);
     const todo = opDatesBack(end, days).filter(d => refetch || !stored.has(d));
     if (!todo.length) { prog.textContent = `All ${days} days up to ${end} are already stored.`; return; }
     opRunning = true; opStopFlag = false; if (btn) btn.disabled = true;
@@ -22735,10 +22828,10 @@ async function opBuildHistory() {
         if (opStopFlag) break;
         prog.textContent = `⏳ ${d} (${done + 1} of ${todo.length})… ${added.toLocaleString()} usable matches so far`;
         try {
-            const flat = await opFetchDay(d);
-            const recs = flat.map(m => opRecord(m, d)).filter(Boolean);
+            const flat = await opFetchDay(d, sport);
+            const recs = flat.map(m => opRecord(m, d, sport)).filter(Boolean);
             await opPutMatches(recs);
-            if (d < today) await opPutDate({ d, total: flat.length, kept: recs.length, at: Date.now() });   // today is still being played: not complete, so not marked
+            if (d < today) await opPutDate({ d: opDateKey(d, sport), total: flat.length, kept: recs.length, at: Date.now() });   // today is still being played: not complete, so not marked
             added += recs.length;
         } catch (e) { problem = `${d}: ${e.message}`; break; }
         done++;
@@ -22753,19 +22846,22 @@ async function opBuildHistory() {
 async function opProbe() {
     if (!isApiModeEnabled()) { showAlert(apiOffMsg('Turn on "Use API Data Source" to check a date.'), 'warning'); return; }
     const date = (document.getElementById('opProbeDate') || {}).value || opYesterday();
+    const sport = mbdSport();
     const out = document.getElementById('opProbeOut');
     out.textContent = `⏳ Fetching ${date}…`;
     try {
-        const flat = await opFetchDay(date);
+        const flat = await opFetchDay(date, sport);
         const fin = flat.filter(m => (m.match_status || {}).is_finished);
         const withScore = fin.filter(m => m.scores && m.scores.home !== null && m.scores.home !== undefined);
         const priced = fin.filter(m => mbdHasOdds(m));
-        const recs = flat.map(m => opRecord(m, date)).filter(Boolean);
+        const recs = flat.map(m => opRecord(m, date, sport)).filter(Boolean);
         await opPutMatches(recs);
-        if (date < toLocalDateString(new Date())) await opPutDate({ d: date, total: flat.length, kept: recs.length, at: Date.now() });
+        if (date < toLocalDateString(new Date())) await opPutDate({ d: opDateKey(date, sport), total: flat.length, kept: recs.length, at: Date.now() });
         const esc = x => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-        const sample = recs.slice(0, 3).map(r => `${esc(r.h)} ${r.hs}-${r.as} ${esc(r.a)} · 1 ${r.p1} / X ${r.px || '-'} / 2 ${r.p2} · ${esc(r.n)}`).join('<br>');
-        out.innerHTML = `<b>${date}</b>: ${flat.length} matches, ${fin.length} finished, ${withScore.length} with a score, ${priced.length} with 1X2 prices → <b>${recs.length} usable</b> (stored).`
+        const sample = recs.slice(0, 3).map(r => `${esc(r.h)} ${r.hs}-${r.as} ${esc(r.a)} · 1 ${r.p1} / ${r.px ? 'X ' + r.px + ' / ' : ''}2 ${r.p2} · ${esc(r.n)}`).join('<br>');
+        const comps = [...new Set(flat.map(m => (m.tournament && (m.tournament.full_name || m.tournament.name)) || '').filter(Boolean))].slice(0, 4).map(esc).join('; ');
+        const hasX = priced.some(m => m.odds && m.odds['X'] !== undefined);
+        out.innerHTML = `<b>${SPORTS[sport].label} ${date}</b>: ${flat.length} matches, ${fin.length} finished, ${withScore.length} with a score, ${priced.length} with ${hasX ? '1X2' : 'two-way (1 / 2)'} prices → <b>${recs.length} usable</b> (stored).${comps ? `<br><span style="opacity:.8;">Competitions seen: ${comps}</span>` : ''}`
             + (recs.length ? `<br><span style="opacity:.8;">e.g.<br>${sample}</span>` : `<br>⚠️ No finished match with both a score and 1X2 prices on this date. ${fin.length && !priced.length ? 'Finished matches carry no prices here, so history cannot be built from this API for past days.' : ''}`);
         await opRefreshStored(); await opRender();
     } catch (e) { out.textContent = `Could not fetch ${date}: ${e.message}`; }
@@ -22774,10 +22870,12 @@ async function opProbe() {
 // ---- analysis (pure functions: records + filters -> numbers) ----
 function opFilters() {
     const g = id => document.getElementById(id);
-    const kinds = new Set(); if (g('opKLeague').checked) kinds.add('league'); if (g('opKCup').checked) kinds.add('cup'); if (g('opKFriendly').checked) kinds.add('friendly');
+    const soccer = mbdIsSoccer(), kinds = new Set();
+    if (!soccer) { kinds.add('league'); kinds.add('cup'); kinds.add('friendly'); }              // competition kinds are a soccer idea
+    else { if (g('opKLeague').checked) kinds.add('league'); if (g('opKCup').checked) kinds.add('cup'); if (g('opKFriendly').checked) kinds.add('friendly'); }
     return { kinds, q: g('opSearch').value, from: g('opFrom').value, to: g('opUntil').value, side: g('opSide').value, role: g('opRole').value,
         step: parseFloat(g('opBand').value) || 0.1, minN: Math.max(1, parseInt(g('opMinN').value) || 20),
-        mode: (document.querySelector('input[name="opMode"]:checked') || {}).value || 'team' };
+        mode: soccer ? ((document.querySelector('input[name="opMode"]:checked') || {}).value || 'team') : 'team' };
 }
 function opSelect(records, f) {
     const q = (f.q || '').toLowerCase().trim();
@@ -22799,7 +22897,7 @@ let opHistIndex = null, opHistKey = '';
 function opHistWin() { return Math.min(0.25, Math.max(0.025, (parseFloat((document.getElementById('opBand') || {}).value) || 0.1) / 2)); }
 async function opBuildHistIndex() {
     const f = opFilters(), all = await opGetAll();
-    const key = [...f.kinds].sort().join(',') + '|' + f.from + '|' + f.to + '|' + all.length + '|' + opHistWin();
+    const key = mbdSport() + '|' + [...f.kinds].sort().join(',') + '|' + f.from + '|' + f.to + '|' + all.length + '|' + opHistWin();
     if (key === opHistKey && opHistIndex) return;
     const obs = [];
     for (const r of opSelect(all, { kinds: f.kinds, q: '', from: f.from, to: f.to })) {
@@ -22848,6 +22946,7 @@ async function opRender() {
     const f = opFilters(), all = await opGetAll();
     document.getElementById('opTeamFilters').style.display = f.mode === 'team' ? '' : 'none';
     if (!all.length) { sum.textContent = ''; res.innerHTML = '<div style="opacity:.75; padding: 6px 0;">No history yet - use "Fetch history" (or "Check" on one date) first.</div>'; opLookup(); return; }
+    const soccer = mbdIsSoccer();
     const pct = (a, b) => b ? (100 * a / b).toFixed(1) + '%' : '-';
     const sgn = v => (v > 0 ? '+' : '') + v.toFixed(1);
     let head, body;
@@ -22857,9 +22956,9 @@ async function opRender() {
         if (!total.n) { sum.textContent = ''; res.innerHTML = '<div style="opacity:.75; padding: 6px 0;">Nothing matches these filters.</div>'; opLookup(); return; }
         const line = r => {
             const win = 100 * r.w / r.n, imp = 100 * r.imp / r.n, [lo, hi] = opWilson(r.w, r.n), gap = win - imp, pr = r.profit / r.n;
-            return `<tr class="op-row ${r.n < f.minN ? 'op-low' : ''}${r.i === -2 ? ' op-total' : ''}" data-b="${r.i}" onclick="opRowTap(this)" title="Double-tap to list these matches"><td>${r.label}</td><td>${r.n}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${win.toFixed(1)}% <span class="op-pm">±${(50 * (hi - lo)).toFixed(1)}</span></td><td>${pct(r.d, r.n)}</td><td>${pct(r.l, r.n)}</td><td>${imp.toFixed(1)}%</td><td class="${gap > 0.05 ? 'op-pos' : gap < -0.05 ? 'op-neg' : ''}">${sgn(gap)}</td><td class="${pr > 0.0005 ? 'op-pos' : pr < -0.0005 ? 'op-neg' : ''}">${pr > 0 ? '+' : ''}${pr.toFixed(2)}</td><td>${(r.goals / r.n).toFixed(2)}</td><td>${pct(r.o25, r.n)}</td><td>${pct(r.btts, r.n)}</td></tr>`;
+            return `<tr class="op-row ${r.n < f.minN ? 'op-low' : ''}${r.i === -2 ? ' op-total' : ''}" data-b="${r.i}" onclick="opRowTap(this)" title="Double-tap to list these matches"><td>${r.label}</td><td>${r.n}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${win.toFixed(1)}% <span class="op-pm">±${(50 * (hi - lo)).toFixed(1)}</span></td><td>${pct(r.d, r.n)}</td><td>${pct(r.l, r.n)}</td><td>${imp.toFixed(1)}%</td><td class="${gap > 0.05 ? 'op-pos' : gap < -0.05 ? 'op-neg' : ''}">${sgn(gap)}</td><td class="${pr > 0.0005 ? 'op-pos' : pr < -0.0005 ? 'op-neg' : ''}">${pr > 0 ? '+' : ''}${pr.toFixed(2)}</td>${soccer ? `<td>${(r.goals / r.n).toFixed(2)}</td><td>${pct(r.o25, r.n)}</td><td>${pct(r.btts, r.n)}</td>` : `<td>${(r.goals / r.n).toFixed(1)}</td>`}</tr>`;
         };
-        head = '<tr><th>Price</th><th>Teams</th><th>Won</th><th>Drew</th><th>Lost</th><th>Win %</th><th>Draw %</th><th>Loss %</th><th>Price implies</th><th>Gap</th><th>Profit per 1</th><th>Avg goals</th><th>Over 2.5</th><th>BTTS</th></tr>';
+        head = '<tr><th>Price</th><th>Teams</th><th>Won</th><th>Drew</th><th>Lost</th><th>Win %</th><th>Draw %</th><th>Loss %</th><th>Price implies</th><th>Gap</th><th>Profit per 1</th>' + (soccer ? '<th>Avg goals</th><th>Over 2.5</th><th>BTTS</th>' : `<th>Avg ${SPORTS[mbdSport()].unit}</th>`) + '</tr>';
         body = rows.map(line).join('') + line(total);
         sum.textContent = `${total.n.toLocaleString()} team prices from ${new Set(obsAll.map(o => o.r.id)).size.toLocaleString()} matches. Gap = win % minus the win chance the price implies (bookmaker margin removed). Profit per 1 = betting every team in the band to win. Greyed bands have fewer than ${f.minN} teams. Double-tap a row to list its matches.`;
     } else {
@@ -22946,6 +23045,7 @@ async function opLookup() {
 let mbdLastCompTap = { id: '', t: 0 };
 const mbdPopupStandings = {};       // competition key -> loaded standings state (kept apart from the Saved Tables)
 function mbdCompTap(el) {
+    if (!mbdIsSoccer()) return;                         // standings are soccer only
     const id = el.dataset.mid, now = Date.now();
     if (mbdLastCompTap.id === id && now - mbdLastCompTap.t < 450) { mbdLastCompTap = { id: '', t: 0 }; mbdShowCompStandings(id); return; }
     mbdLastCompTap = { id, t: now };
