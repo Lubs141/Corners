@@ -1645,8 +1645,7 @@
         body.dark-mode .mbd-head-label.mbd-added, .mbd-head-label.mbd-added.on-dark { color: #5ddc92; }
         .mbd-nonsoccer .mbd-soccer-only { display: none !important; }
         #mbdBox:not(.mbd-nonsoccer) .mbd-nonsoccer-only { display: none; }
-        #mbdBox.mbd-nonsoccer .mbd-row-match > input[type=checkbox], #mbdBox.mbd-nonsoccer .mbd-head-btns { display: none; }
-        #mbdBox.mbd-nonsoccer .mbd-comp { text-decoration: none; cursor: default; }
+        #mbdBox.mbd-nonsoccer .mbd-row-match > input[type=checkbox], #mbdBox.mbd-nonsoccer .mbd-tick-all { display: none; }
         .mbd-comp { display: block; font-size: 11px; opacity: .7; font-weight: normal; text-decoration: underline dotted; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
         .op-table { border-collapse: collapse; width: 100%; font-size: 12px; }
         .op-table th, .op-table td { padding: 4px 6px; text-align: right; white-space: nowrap; border-bottom: 1px solid rgba(128,128,128,.25); }
@@ -3195,6 +3194,7 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                                     <option value="tennis">🎾 Tennis</option>
                                     <option value="basketball">🏀 Basketball</option>
                                     <option value="volleyball">🏐 Volleyball</option>
+                                    <option value="hockey">🏒 Hockey</option>
                                 </select>
                             </label>
                             <label class="mbd-check mbd-nonsoccer-only" title="The sport number the API uses. It follows Flashscore's numbering; if the list shows another sport, correct it here.">API sport id <input type="number" id="mbdSportIdInput" min="1" onchange="mbdSportIdChanged()" style="width: 64px; padding: 6px;"></label>
@@ -22234,7 +22234,8 @@ function mbdOddsText(m) {
 // ---- sports: the day list, its prices and results work for other sports too (2-way prices, no draw); team cards, standings and the engine stay soccer-only ----
 const SPORTS = {
     soccer: { id: 1, label: '⚽ Soccer', unit: 'goals' }, tennis: { id: 2, label: '🎾 Tennis', unit: 'sets' },
-    basketball: { id: 3, label: '🏀 Basketball', unit: 'points' }, volleyball: { id: 12, label: '🏐 Volleyball', unit: 'sets' }
+    basketball: { id: 3, label: '🏀 Basketball', unit: 'points' }, volleyball: { id: 12, label: '🏐 Volleyball', unit: 'sets' },
+    hockey: { id: 4, label: '🏒 Hockey', unit: 'goals' }
 };
 const SPORT_KEY = 'soccer_betting_mbd_sport', SPORT_IDS_KEY = 'soccer_betting_sport_ids';
 function mbdSport() { const v = (document.getElementById('mbdSport') || {}).value; return SPORTS[v] ? v : 'soccer'; }
@@ -22258,7 +22259,7 @@ function mbdApplySportUI() {
     ['mbdBox', 'oddsPerfSection'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.toggle('mbd-nonsoccer', !soccer); });
     const idIn = document.getElementById('mbdSportIdInput'); if (idIn) idIn.value = mbdSportId(sport);
     const hint = document.getElementById('mbdSportHint');
-    if (hint) hint.textContent = soccer ? '' : `${cfg.label}: browse the day's matches, results and prices, sort and filter by price, and build price history in the panel below. Team cards, standings and the engine are soccer only. Prices are two-way here, so there is no draw. Use 🔍 Check in the Odds Performance panel to see what the API returns for this sport.`;
+    if (hint) hint.textContent = soccer ? '' : `${cfg.label}: browse the day's matches, results and prices, sort and filter by price, and build price history in the panel below. Team cards and the engine are soccer only; league tables can be viewed (📊, or double-tap a competition name) but not saved. Prices are two-way here, so there is no draw. Use 🔍 Check in the Odds Performance panel to see what the API returns for this sport.`;
     const side = document.getElementById('mbdSortSide');                         // no draw price in two-way sports
     if (side) {
         const has = !!side.querySelector('option[value="draw"]');
@@ -22602,7 +22603,7 @@ function mbdRender() {
                 <span class="mbd-teams">${esc(m.home_team.name)} <small>vs</small> ${esc(m.away_team.name)}${g.flat ? `<small class="mbd-comp" data-mid="${esc(m.match_id)}" onclick="event.preventDefault(); mbdCompTap(this)" title="Double-tap to see this competition's standings with this fixture's teams banded">${esc(m.tournament.full_name || m.tournament.name)}</small>` : ''}</span>
                 ${st ? `<span class="mbd-chip">${esc(st)}</span>` : ''}${od ? `<small class="mbd-odds">${mbdOddsHtml(m)}</small>` : ''}${od && histOn ? mbdHistHtml(m) : ''}</label>`;
         }).join('') : '';
-        return `<div class="mbd-group"><div class="mbd-group-head" data-g="${esc(g.key)}" onclick="mbdToggleGroup(this.dataset.g)"><span class="mbd-head-label ${!g.flat && mbdGroupAddedCount(g.items, addedIdx) ? 'mbd-added' : ''}" title="${esc(mbdAddedTitle(mbdGroupAddedCount(g.items, addedIdx), g.items.length))}">${open ? '▾' : '▸'} ${esc(g.label)} <b>(${g.items.length}${ticked ? `, ${ticked} ticked` : ''})</b></span><span class="mbd-head-btns">${g.flat || !mbdIsSoccer() ? '' : `<button type="button" class="mbd-mini mbd-stand-btn ${mbdStandings[g.key] ? 'on' : ''}" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdToggleStandings(this.dataset.g)" title="Show this competition's standings table (2 API requests) - you can save it">📊</button>`}<button type="button" class="mbd-mini" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdTickGroup(this.dataset.g)" title="Tick / untick every match shown in this competition">all</button></span></div>${mbdStandingsPanelHtml(g)}${rows}</div>`;
+        return `<div class="mbd-group"><div class="mbd-group-head" data-g="${esc(g.key)}" onclick="mbdToggleGroup(this.dataset.g)"><span class="mbd-head-label ${!g.flat && mbdGroupAddedCount(g.items, addedIdx) ? 'mbd-added' : ''}" title="${esc(mbdAddedTitle(mbdGroupAddedCount(g.items, addedIdx), g.items.length))}">${open ? '▾' : '▸'} ${esc(g.label)} <b>(${g.items.length}${ticked ? `, ${ticked} ticked` : ''})</b></span><span class="mbd-head-btns">${g.flat ? '' : `<button type="button" class="mbd-mini mbd-stand-btn ${mbdStandings[g.key] ? 'on' : ''}" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdToggleStandings(this.dataset.g)" title="Show this competition's standings table (2 API requests) - you can save it">📊</button>`}<button type="button" class="mbd-mini mbd-tick-all" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdTickGroup(this.dataset.g)" title="Tick / untick every match shown in this competition">all</button></span></div>${mbdStandingsPanelHtml(g)}${rows}</div>`;
     }).join('');
     mbdUpdateBar();
 }
@@ -23045,7 +23046,6 @@ async function opLookup() {
 let mbdLastCompTap = { id: '', t: 0 };
 const mbdPopupStandings = {};       // competition key -> loaded standings state (kept apart from the Saved Tables)
 function mbdCompTap(el) {
-    if (!mbdIsSoccer()) return;                         // standings are soccer only
     const id = el.dataset.mid, now = Date.now();
     if (mbdLastCompTap.id === id && now - mbdLastCompTap.t < 450) { mbdLastCompTap = { id: '', t: 0 }; mbdShowCompStandings(id); return; }
     mbdLastCompTap = { id, t: now };
@@ -23073,17 +23073,19 @@ function mbdStandingsPopupHtml(m, p, key) {
         return '';
     };
     let homeSeen = false, awaySeen = false;
+    const cols = mbdStandingsCols(p.standings);
     const rows = p.standings.map((t, i) => {
-        const gf = String(t.goals || '').split(':');
-        const gd = t.goal_difference != null ? t.goal_difference : (gf.length === 2 ? Number(gf[0]) - Number(gf[1]) : '');
         const b = band(t); if (b === 'league-row-home') homeSeen = true; if (b === 'league-row-away') awaySeen = true;
-        return `<tr class="${b}"><td>${esc(t.rank || t.position || i + 1)}</td><td class="team-name-cell"><span class="team-name">${esc(t.name)}</span></td><td>${esc(t.matches_played)}</td><td>${esc(t.wins)}</td><td>${esc(t.draws)}</td><td>${esc(t.losses)}</td><td>${esc(gd)}</td><td><strong>${esc(t.points)}</strong></td></tr>`;
+        return `<tr class="${b}"><td>${esc(t.rank || t.position || i + 1)}</td><td class="team-name-cell"><span class="team-name">${esc(t.name)}</span></td>${cols.map(c => `<td>${c.bold ? `<strong>${esc(c.v(t))}</strong>` : esc(c.v(t))}</td>`).join('')}</tr>`;
     }).join('');
     const legend = `<div class="league-table-banding-legend"><span><span class="legend-swatch home-swatch"></span>🏠 ${esc(m.home_team.name)}${homeSeen ? '' : ' (not in this table)'}</span><span><span class="legend-swatch away-swatch"></span>✈️ ${esc(m.away_team.name)}${awaySeen ? '' : ' (not in this table)'}</span></div>`;
     const saved = mbdIsStandingsSaved(p);
-    return `<div class="table-container"><table class="league-table-popup-content"><thead><tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th></tr></thead><tbody>${rows}</tbody></table></div>
+    const saveBits = mbdIsSoccer()
+        ? `<button type="button" class="btn btn-primary btn-small" onclick="mbdSaveStandingsFromPopup('${esc(m.match_id)}')">${saved ? '💾 Update saved table' : '💾 Save table'}</button>${saved ? '<small>✅ already in Saved Tables</small>' : '<small>Not saved yet - saving also lets you add this competition\'s league matches as cards.</small>'}`
+        : '<small>View only - saving tables is for soccer (they feed the team cards).</small>';
+    return `<div class="table-container"><table class="league-table-popup-content"><thead><tr><th>#</th><th>Team</th>${cols.map(c => `<th>${c.h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
         ${legend}
-        <div style="margin-top:10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;"><button type="button" class="btn btn-primary btn-small" onclick="mbdSaveStandingsFromPopup('${esc(m.match_id)}')">${saved ? '💾 Update saved table' : '💾 Save table'}</button>${saved ? '<small>✅ already in Saved Tables</small>' : '<small>Not saved yet - saving also lets you add this competition\'s league matches as cards.</small>'}</div>`;
+        <div style="margin-top:10px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">${saveBits}</div>`;
 }
 async function mbdShowCompStandings(matchId, force) {
     const m = mbdMatches.find(x => x.match_id === matchId);
@@ -23106,6 +23108,7 @@ function mbdScrollBanded() {
     setTimeout(() => { const r = document.querySelector('#leagueTableContent tr.league-row-home, #leagueTableContent tr.league-row-away'); if (r && r.scrollIntoView) r.scrollIntoView({ block: 'center' }); }, 50);
 }
 function mbdSaveStandingsFromPopup(matchId) {
+    if (!mbdIsSoccer()) return;
     const m = mbdMatches.find(x => x.match_id === matchId);
     if (!m) return;
     const key = m.tournament.tournament_url || m.tournament.full_name;
@@ -23132,6 +23135,20 @@ function mbdIsStandingsSaved(p) {
     const dn = mbdStandingsDisplayName(p);
     return savedTables.some(t => t.displayName === dn && t.source === 'api');
 }
+// standings columns: soccer keeps P W D L GD Pts; other sports show only what the API gave (no D without draws, Diff from goals/points, ...)
+function mbdStandingsCols(rows) {
+    const soccer = mbdIsSoccer();
+    const has = f => rows.some(t => t[f] !== undefined && t[f] !== null && t[f] !== '');
+    const gdOf = t => { if (t.goal_difference != null) return t.goal_difference; const g = String(t.goals || '').split(':'); return g.length === 2 ? Number(g[0]) - Number(g[1]) : ''; };
+    return [
+        { h: 'P', v: t => t.matches_played, show: soccer || has('matches_played') },
+        { h: 'W', v: t => t.wins, show: soccer || has('wins') },
+        { h: 'D', v: t => t.draws, show: soccer || rows.some(t => Number(t.draws) > 0) },
+        { h: 'L', v: t => t.losses, show: soccer || has('losses') },
+        { h: soccer ? 'GD' : 'Diff', v: gdOf, show: soccer || rows.some(t => gdOf(t) !== '') },
+        { h: 'Pts', v: t => t.points, bold: true, show: soccer || has('points') }
+    ].filter(c => c.show);
+}
 function mbdStandingsPanelHtml(g) {
     const p = mbdStandings[g.key];
     if (!p) return '';
@@ -23142,15 +23159,14 @@ function mbdStandingsPanelHtml(g) {
     else if (p.state === 'none') body = `<div class="mbd-stand-note">ℹ️ ${esc(p.msg || 'No standings table is available for this competition.')}</div>`;
     else if (p.state === 'error') body = `<div class="mbd-stand-note">⚠️ ${esc(p.msg || 'Could not load the standings.')} <button type="button" class="mbd-mini" data-g="${key}" onclick="mbdLoadStandings(this.dataset.g, true)">Retry</button></div>`;
     else {
-        const rows = p.standings.map((t, i) => {
-            const gf = String(t.goals || '').split(':');
-            const gd = t.goal_difference != null ? t.goal_difference : (gf.length === 2 ? Number(gf[0]) - Number(gf[1]) : '');
-            return `<tr><td>${esc(t.rank || t.position || i + 1)}</td><td>${esc(t.name)}</td><td>${esc(t.matches_played)}</td><td>${esc(t.wins)}</td><td>${esc(t.draws)}</td><td>${esc(t.losses)}</td><td>${esc(gd)}</td><td>${esc(t.points)}</td></tr>`;
-        }).join('');
+        const cols = mbdStandingsCols(p.standings);
+        const rows = p.standings.map((t, i) => `<tr><td>${esc(t.rank || t.position || i + 1)}</td><td>${esc(t.name)}</td>${cols.map(c => `<td>${esc(c.v(t))}</td>`).join('')}</tr>`).join('');
         const saved = mbdIsStandingsSaved(p);
-        body = `<div class="mbd-stand-scroll"><table><thead><tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th></tr></thead><tbody>${rows}</tbody></table></div>
-            <div class="mbd-stand-actions"><button type="button" class="mbd-mini" data-g="${key}" onclick="mbdSaveStandings(this.dataset.g)">${saved ? '💾 Update saved table' : '💾 Save table'}</button>
-            ${saved ? '<span class="mbd-stand-note">✅ already in Saved Tables</span>' : ''}<button type="button" class="mbd-mini" data-g="${key}" onclick="mbdToggleStandings(this.dataset.g)">Close</button></div>`;
+        const saveBits = mbdIsSoccer()
+            ? `<button type="button" class="mbd-mini" data-g="${key}" onclick="mbdSaveStandings(this.dataset.g)">${saved ? '💾 Update saved table' : '💾 Save table'}</button>${saved ? '<span class="mbd-stand-note">✅ already in Saved Tables</span>' : ''}`
+            : '<span class="mbd-stand-note">View only - saving tables is for soccer (they feed the team cards).</span>';
+        body = `<div class="mbd-stand-scroll"><table><thead><tr><th>#</th><th>Team</th>${cols.map(c => `<th>${c.h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+            <div class="mbd-stand-actions">${saveBits}<button type="button" class="mbd-mini" data-g="${key}" onclick="mbdToggleStandings(this.dataset.g)">Close</button></div>`;
     }
     return `<div class="mbd-stand" onclick="event.stopPropagation()"><b>📊 ${esc(mbdStandingsDisplayName(p))}</b>${body}</div>`;
 }
@@ -23180,6 +23196,7 @@ async function mbdLoadStandings(key, force) {
     }
 }
 function mbdSaveStandings(key) {
+    if (!mbdIsSoccer()) { showAlert('Saving tables is for soccer only - they feed the team cards.', 'info'); return; }
     const p = mbdStandings[key];
     if (!p || p.state !== 'ok' || !Array.isArray(p.standings) || !p.standings.length) return;
     const displayName = mbdStandingsDisplayName(p);
