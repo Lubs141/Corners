@@ -1644,6 +1644,7 @@
         .mbd-head-label.mbd-added { color: #198754; }
         body.dark-mode .mbd-head-label.mbd-added, .mbd-head-label.mbd-added.on-dark { color: #5ddc92; }
         .mbd-nonsoccer .mbd-soccer-only { display: none !important; }
+        .mbd-nodraw .mbd-draw-only { display: none !important; }
         #mbdBox:not(.mbd-nonsoccer) .mbd-nonsoccer-only { display: none; }
         #mbdBox.mbd-nonsoccer .mbd-row-match > input[type=checkbox], #mbdBox.mbd-nonsoccer .mbd-tick-all { display: none; }
         .mbd-comp { display: block; font-size: 11px; opacity: .7; font-weight: normal; text-decoration: underline dotted; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
@@ -3197,6 +3198,7 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                                     <option value="basketball">🏀 Basketball</option>
                                     <option value="volleyball">🏐 Volleyball</option>
                                     <option value="hockey">🏒 Hockey</option>
+                                    <option value="handball">🤾 Handball</option>
                                 </select>
                             </label>
                             <label class="mbd-check mbd-nonsoccer-only" title="The sport number the API uses. It follows Flashscore's numbering; if the list shows another sport, correct it here.">API sport id <input type="number" id="mbdSportIdInput" min="1" onchange="mbdSportIdChanged()" style="width: 64px; padding: 6px;"></label>
@@ -3264,7 +3266,7 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                             <button type="button" class="btn btn-secondary btn-small" onclick="mbdFetch(true)" title="Fetch this date again from the API">🔄</button>
                         </div>
                         <div id="mbdStatus" class="mbd-status"></div>
-                        <div id="mbdLegend" class="mbd-legend" style="display: none;">Prices: <span class="mbd-px-fav"><b>favourite</b></span> · <span class="mbd-px-draw mbd-soccer-only"><b>draw</b></span><span class="mbd-soccer-only"> · </span><span class="mbd-px-dog"><b>underdog</b></span> · <span class="mbd-px-even"><b>equal</b></span> &nbsp;(<i style="font-style:normal;border:1px solid currentColor;border-radius:4px;padding:0 3px;font-size:10px;">1</i> home, <span class="mbd-soccer-only"><i style="font-style:normal;border:1px solid currentColor;border-radius:4px;padding:0 3px;font-size:10px;">X</i> draw, </span><i style="font-style:normal;border:1px solid currentColor;border-radius:4px;padding:0 3px;font-size:10px;">2</i> away)</div>
+                        <div id="mbdLegend" class="mbd-legend" style="display: none;">Prices: <span class="mbd-px-fav"><b>favourite</b></span> · <span class="mbd-px-draw mbd-draw-only"><b>draw</b></span><span class="mbd-draw-only"> · </span><span class="mbd-px-dog"><b>underdog</b></span> · <span class="mbd-px-even"><b>equal</b></span> &nbsp;(<i style="font-style:normal;border:1px solid currentColor;border-radius:4px;padding:0 3px;font-size:10px;">1</i> home, <span class="mbd-draw-only"><i style="font-style:normal;border:1px solid currentColor;border-radius:4px;padding:0 3px;font-size:10px;">X</i> draw, </span><i style="font-style:normal;border:1px solid currentColor;border-radius:4px;padding:0 3px;font-size:10px;">2</i> away)</div>
                         <div id="mbdList" class="mbd-list"></div>
                         <div class="mbd-row mbd-soccer-only">
                             <label class="mbd-check">Teams:
@@ -3304,7 +3306,7 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                         <hr style="opacity: .3; margin: 10px 0;">
                         <div class="mbd-row"><b>Show:</b>
                             <label class="mbd-check"><input type="radio" name="opMode" value="team" checked onchange="opRender()"> team price (1 / 2)</label>
-                            <label class="mbd-check mbd-soccer-only"><input type="radio" name="opMode" value="draw" onchange="opRender()"> draw price (X)</label>
+                            <label class="mbd-check mbd-draw-only"><input type="radio" name="opMode" value="draw" onchange="opRender()"> draw price (X)</label>
                         </div>
                         <div class="mbd-row mbd-soccer-only"><b>Competitions:</b>
                             <label class="mbd-check"><input type="checkbox" id="opKLeague" checked onchange="opRender()"> ⚽ league</label>
@@ -22235,9 +22237,9 @@ function mbdOddsText(m) {
 
 // ---- sports: the day list, its prices and results work for other sports too (2-way prices, no draw); team cards, standings and the engine stay soccer-only ----
 const SPORTS = {
-    soccer: { id: 1, label: '⚽ Soccer', unit: 'goals' }, tennis: { id: 2, label: '🎾 Tennis', unit: 'sets' },
+    soccer: { id: 1, label: '⚽ Soccer', unit: 'goals', draw: true }, tennis: { id: 2, label: '🎾 Tennis', unit: 'sets' },
     basketball: { id: 3, label: '🏀 Basketball', unit: 'points' }, volleyball: { id: 12, label: '🏐 Volleyball', unit: 'sets' },
-    hockey: { id: 4, label: '🏒 Hockey', unit: 'goals' }
+    hockey: { id: 4, label: '🏒 Hockey', unit: 'goals' }, handball: { id: 7, label: '🤾 Handball', unit: 'goals', draw: true }
 };
 const SPORT_KEY = 'soccer_betting_mbd_sport', SPORT_IDS_KEY = 'soccer_betting_sport_ids';
 function mbdSport() { const v = (document.getElementById('mbdSport') || {}).value; return SPORTS[v] ? v : 'soccer'; }
@@ -22258,17 +22260,17 @@ function mbdSportIdChanged() {
 }
 function mbdApplySportUI() {
     const sport = mbdSport(), cfg = SPORTS[sport], soccer = sport === 'soccer';
-    ['mbdBox', 'oddsPerfSection'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.toggle('mbd-nonsoccer', !soccer); });
+    ['mbdBox', 'oddsPerfSection'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.toggle('mbd-nonsoccer', !soccer); el.classList.toggle('mbd-nodraw', !cfg.draw); });
     const idIn = document.getElementById('mbdSportIdInput'); if (idIn) idIn.value = mbdSportId(sport);
     const hint = document.getElementById('mbdSportHint');
-    if (hint) hint.textContent = soccer ? '' : `${cfg.label}: browse the day's matches, results and prices, sort and filter by price, and build price history in the panel below. Team cards and the engine are soccer only; league tables can be viewed (📊, or double-tap a competition name) but not saved. Prices are two-way here, so there is no draw. Use 🔍 Check in the Odds Performance panel to see what the API returns for this sport.`;
+    if (hint) hint.textContent = soccer ? '' : `${cfg.label}: browse the day's matches, results and prices, sort and filter by price, and build price history in the panel below. Team cards and the engine are soccer only; league tables can be viewed (📊, or double-tap a competition name) but not saved. ${cfg.draw ? 'A draw is possible here, so the draw price is shown and used.' : 'Prices are two-way here, so there is no draw.'} Use 🔍 Check in the Odds Performance panel to see what the API returns for this sport.`;
     const side = document.getElementById('mbdSortSide');                         // no draw price in two-way sports
     if (side) {
         const has = !!side.querySelector('option[value="draw"]');
-        if (!soccer && has) { if (side.value === 'draw') side.value = 'fav'; side.querySelector('option[value="draw"]').remove(); }
-        if (soccer && !has) { const o = document.createElement('option'); o.value = 'draw'; o.textContent = 'the draw (X)'; side.insertBefore(o, side.querySelector('option[value="all"]')); }
+        if (!cfg.draw && has) { if (side.value === 'draw') side.value = 'fav'; side.querySelector('option[value="draw"]').remove(); }
+        if (cfg.draw && !has) { const o = document.createElement('option'); o.value = 'draw'; o.textContent = 'the draw (X)'; side.insertBefore(o, side.querySelector('option[value="all"]')); }
     }
-    if (!soccer) { const r = document.querySelector('input[name="opMode"][value="team"]'); if (r) r.checked = true; }
+    if (!cfg.draw) { const r = document.querySelector('input[name="opMode"][value="team"]'); if (r) r.checked = true; }
 }
 function mbdSportChanged() {
     try { localStorage.setItem(SPORT_KEY, mbdSport()); } catch (e) { /* not remembered */ }
@@ -22878,7 +22880,7 @@ function opFilters() {
     else { if (g('opKLeague').checked) kinds.add('league'); if (g('opKCup').checked) kinds.add('cup'); if (g('opKFriendly').checked) kinds.add('friendly'); }
     return { kinds, q: g('opSearch').value, from: g('opFrom').value, to: g('opUntil').value, side: g('opSide').value, role: g('opRole').value,
         step: parseFloat(g('opBand').value) || 0.1, minN: Math.max(1, parseInt(g('opMinN').value) || 20),
-        mode: soccer ? ((document.querySelector('input[name="opMode"]:checked') || {}).value || 'team') : 'team' };
+        mode: SPORTS[mbdSport()].draw ? ((document.querySelector('input[name="opMode"]:checked') || {}).value || 'team') : 'team' };
 }
 function opSelect(records, f) {
     const q = (f.q || '').toLowerCase().trim();
@@ -22933,8 +22935,8 @@ function opFavSide(r) { return r.p1 < r.p2 ? 'home' : r.p2 < r.p1 ? 'away' : nul
 function opFav(r, fn) { const s = opFavSide(r); if (!s) return null; return fn(s === 'home' ? r.hs : r.as, s === 'home' ? r.as : r.hs); }   // fn(favouriteScore, underdogScore)
 function opColCatalog(sport, mode) {
     const seq = (from, step, n) => Array.from({ length: n }, (_, i) => +(from + i * step).toFixed(1));
-    const totalLines = { soccer: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5], hockey: [3.5, 4.5, 5.5, 6.5, 7.5], tennis: [2.5, 3.5, 4.5], volleyball: [2.5, 3.5, 4.5], basketball: seq(120.5, 10, 14) }[sport] || [2.5];
-    const scoreLines = { soccer: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5], hockey: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5], tennis: [0.5, 1.5, 2.5], volleyball: [0.5, 1.5, 2.5], basketball: seq(70.5, 5, 14) }[sport] || [0.5];
+    const totalLines = { soccer: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5], hockey: [3.5, 4.5, 5.5, 6.5, 7.5], tennis: [2.5, 3.5, 4.5], volleyball: [2.5, 3.5, 4.5], basketball: seq(120.5, 10, 14), handball: seq(45.5, 2, 16) }[sport] || [2.5];
+    const scoreLines = { soccer: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5], hockey: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5], tennis: [0.5, 1.5, 2.5], volleyball: [0.5, 1.5, 2.5], basketball: seq(70.5, 5, 14), handball: seq(20.5, 2, 9) }[sport] || [0.5];
     const A = totalLines.map(v => ({ v: String(v), label: `Over ${v}`, fn: r => r.hs + r.as > v }));
     const unit = SPORTS[sport].unit;
     const o = (v, label, fn, side) => ({ v, label, fn, side: !!side });
@@ -22950,6 +22952,8 @@ function opColCatalog(sport, mode) {
         o('fav_cs', 'Favourite clean sheet', r => opFav(r, (f, d) => d === 0)), o('dog_cs', 'Underdog clean sheet', r => opFav(r, (f, d) => f === 0)),
         o('fav_win2', 'Favourite wins by 2+', r => opFav(r, (f, d) => f - d >= 2))];
     else if (sport === 'hockey') B = [btts, ...scoreMarkets, o('fav_win2', 'Favourite wins by 2+ (-1.5)', r => opFav(r, (f, d) => f - d >= 2)), o('dog_cover', 'Underdog covers +1.5', r => opFav(r, (f, d) => f - d < 2))];
+    else if (sport === 'handball') B = [o('fav_win4', 'Favourite wins by 4+ (-3.5)', r => opFav(r, (f, d) => f - d >= 4)), o('fav_win6', 'Favourite wins by 6+ (-5.5)', r => opFav(r, (f, d) => f - d >= 6)), o('fav_win8', 'Favourite wins by 8+ (-7.5)', r => opFav(r, (f, d) => f - d >= 8)),
+        o('dog_cover4', 'Underdog covers +3.5', r => opFav(r, (f, d) => f - d < 4)), o('dog_cover6', 'Underdog covers +5.5', r => opFav(r, (f, d) => f - d < 6)), ...scoreMarkets];
     else if (sport === 'basketball') B = [o('fav_win6', 'Favourite wins by 6+ (-5.5)', r => opFav(r, (f, d) => f - d >= 6)), o('fav_win11', 'Favourite wins by 11+ (-10.5)', r => opFav(r, (f, d) => f - d >= 11)), o('fav_win16', 'Favourite wins by 16+ (-15.5)', r => opFav(r, (f, d) => f - d >= 16)),
         o('dog_cover6', 'Underdog covers +5.5', r => opFav(r, (f, d) => f - d < 6)), o('dog_cover11', 'Underdog covers +10.5', r => opFav(r, (f, d) => f - d < 11)), ...scoreMarkets];
     else B = [o('straight', 'Straight sets (no set dropped)', r => Math.min(r.hs, r.as) === 0), o('decider', 'Goes to a decider', r => { const w = Math.max(r.hs, r.as), l = Math.min(r.hs, r.as); return w >= 2 && l === w - 1; }),
@@ -22962,16 +22966,16 @@ function opColSelection(sport, mode, all) {
     const med = arr => { const t = arr.slice().sort((a, b) => a - b); return t[t.length >> 1]; };
     const nearest = (list, target) => list.reduce((best, x) => Math.abs(Number(x) - target) < Math.abs(Number(best) - target) ? x : best, list[0]);
     const defA = (() => {
-        if (sport === 'basketball' && all && all.length) return nearest(cat.A.map(x => x.v), med(all.map(r => r.hs + r.as)));   // line nearest the median total of the stored games
+        if ((sport === 'basketball' || sport === 'handball') && all && all.length) return nearest(cat.A.map(x => x.v), med(all.map(r => r.hs + r.as)));   // line nearest the median total of the stored games
         return { soccer: '2.5', hockey: '5.5', tennis: '2.5', volleyball: '3.5' }[sport] || cat.A[0].v;
     })();
-    const defB = { soccer: 'btts', hockey: 'btts', basketball: 'fav_win6', tennis: 'straight', volleyball: 'straight' }[sport];
+    const defB = { soccer: 'btts', hockey: 'btts', basketball: 'fav_win6', handball: 'fav_win4', tennis: 'straight', volleyball: 'straight' }[sport];
     const pick = (list, v, def) => list.find(x => x.v === v) || list.find(x => x.v === def) || list[0];
     const A = pick(cat.A, saved.a, defA), Bm = pick(cat.B, saved.b, defB);
     let line = null, lineOpts = null, B = Bm;
     if (Bm.lines) {
         lineOpts = Bm.lines;
-        const defLine = sport === 'basketball' && all && all.length ? nearest(Bm.lines, med(all.flatMap(r => [r.hs, r.as]))) : Bm.lines[0];
+        const defLine = (sport === 'basketball' || sport === 'handball') && all && all.length ? nearest(Bm.lines, med(all.flatMap(r => [r.hs, r.as]))) : Bm.lines[0];
         line = (saved.bl && Bm.lines.includes(saved.bl[Bm.v])) ? saved.bl[Bm.v] : defLine;
         B = Object.assign({}, Bm, { fn: (r, side) => Bm.fnL(r, side, Number(line)) });
     }
@@ -23042,7 +23046,7 @@ async function opRender() {
             const dr = 100 * r.d / r.n, imp = 100 * r.imp / r.n, [lo, hi] = opWilson(r.d, r.n), gap = dr - imp, pr = r.profit / r.n;
             return `<tr class="op-row ${r.n < f.minN ? 'op-low' : ''}${r.i === -2 ? ' op-total' : ''}" data-b="${r.i}" onclick="opRowTap(this)" title="Double-tap to list these matches"><td>${r.label}</td><td>${r.n}</td><td>${r.d}</td><td>${dr.toFixed(1)}% <span class="op-pm">±${(50 * (hi - lo)).toFixed(1)}</span></td><td>${imp.toFixed(1)}%</td><td class="${gap > 0.05 ? 'op-pos' : gap < -0.05 ? 'op-neg' : ''}">${sgn(gap)}</td><td class="${pr > 0.0005 ? 'op-pos' : pr < -0.0005 ? 'op-neg' : ''}">${pr > 0 ? '+' : ''}${pr.toFixed(2)}</td><td>${(r.goals / r.n).toFixed(2)}</td><td>${pct(r.a, r.an)}</td><td>${pct(r.b, r.bn)}</td></tr>`;
         };
-        head = '<tr><th>Draw price</th><th>Matches</th><th>Drawn</th><th>Draw %</th><th>Price implies</th><th>Gap</th><th>Profit per 1</th><th>Avg goals</th><th>' + opColSelectHtml('a', colSel.optsA, colSel.A) + '</th><th>' + opColBHeader(colSel) + '</th></tr>';
+        head = '<tr><th>Draw price</th><th>Matches</th><th>Drawn</th><th>Draw %</th><th>Price implies</th><th>Gap</th><th>Profit per 1</th><th>Avg ' + unit + '</th><th>' + opColSelectHtml('a', colSel.optsA, colSel.A) + '</th><th>' + opColBHeader(colSel) + '</th></tr>';
         body = rows.map(line).join('') + line(total);
         sum.textContent = `${total.n.toLocaleString()} matches with a draw price. Profit per 1 = betting the draw in every match of the band. The last two columns are markets you can change in their headers. Double-tap a row to list its matches.`;
     }
