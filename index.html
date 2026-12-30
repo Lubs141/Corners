@@ -1661,6 +1661,8 @@
         .op-me { font-weight: 700; text-decoration: underline; }
         .op-chip { cursor: pointer; border: 1px solid rgba(128,128,128,.6); background: transparent; color: inherit; border-radius: 14px; padding: 3px 10px; margin: 0 4px 4px 0; font-size: 12px; }
         .op-chip.on { background: #4263eb; color: #fff; border-color: #4263eb; }
+        .op-colsel { max-width: 150px; font-size: 11px; padding: 2px; background: transparent; color: inherit; border: 1px solid rgba(128,128,128,.6); border-radius: 4px; }
+        .op-colsel-line { margin-top: 3px; }
         .op-pm { opacity: .6; font-weight: normal; font-size: 10px; }
         .mbd-head-btns { display: inline-flex; gap: 6px; flex-shrink: 0; align-items: center; }
         .mbd-stand-btn.on { background: #198754; border-color: #198754; color: #fff; }
@@ -22923,20 +22925,90 @@ function opHistQuery(price, win) {          // teams priced in [price - win, pri
 function opBandOf(price, step) { return price >= 10 ? -1 : Math.floor((price - 1) / step + 1e-9); }
 function opBandLabel(i, step) { if (i < 0) return '10.00+'; const lo = 1 + i * step; return `${lo.toFixed(2)}–${(lo + step - 0.01).toFixed(2)}`; }
 function opWilson(w, n) { if (!n) return [0, 0]; const z = 1.96, p = w / n, d = 1 + z * z / n, c = (p + z * z / (2 * n)) / d, h = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d; return [c - h, c + h]; }
-function opAggregateTeams(obs, step) {
+// ---- the last two columns are markets you pick in their headers (worked out from the stored scores and prices) ----
+const OP_COLS_KEY = 'soccer_betting_op_cols';
+let opColState = {};
+try { opColState = JSON.parse(localStorage.getItem(OP_COLS_KEY) || '{}') || {}; } catch (e) { opColState = {}; }
+function opFavSide(r) { return r.p1 < r.p2 ? 'home' : r.p2 < r.p1 ? 'away' : null; }          // null = equal prices: no favourite
+function opFav(r, fn) { const s = opFavSide(r); if (!s) return null; return fn(s === 'home' ? r.hs : r.as, s === 'home' ? r.as : r.hs); }   // fn(favouriteScore, underdogScore)
+function opColCatalog(sport, mode) {
+    const seq = (from, step, n) => Array.from({ length: n }, (_, i) => +(from + i * step).toFixed(1));
+    const totalLines = { soccer: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5], hockey: [3.5, 4.5, 5.5, 6.5, 7.5], tennis: [2.5, 3.5, 4.5], volleyball: [2.5, 3.5, 4.5], basketball: seq(120.5, 10, 14) }[sport] || [2.5];
+    const scoreLines = { soccer: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5], hockey: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5], tennis: [0.5, 1.5, 2.5], volleyball: [0.5, 1.5, 2.5], basketball: seq(70.5, 5, 14) }[sport] || [0.5];
+    const A = totalLines.map(v => ({ v: String(v), label: `Over ${v}`, fn: r => r.hs + r.as > v }));
+    const unit = SPORTS[sport].unit;
+    const o = (v, label, fn, side) => ({ v, label, fn, side: !!side });
+    // "scores over L" markets: choosing one makes a second dropdown with the lines appear
+    const ls = (v, label, fnL, side) => ({ v, label, fnL, lines: scoreLines.map(String), side: !!side });
+    const btts = o('btts', 'BTTS', r => r.hs > 0 && r.as > 0);
+    const scoreMarkets = [
+        ls('fav_score', `Favourite ${unit} over…`, (r, sd, L) => opFav(r, (f, d) => f > L)), ls('dog_score', `Underdog ${unit} over…`, (r, sd, L) => opFav(r, (f, d) => d > L)),
+        ls('home_score', `Home ${unit} over…`, (r, sd, L) => r.hs > L), ls('away_score', `Away ${unit} over…`, (r, sd, L) => r.as > L)];
+    let B;
+    if (sport === 'soccer') B = [btts, ...scoreMarkets,
+        ls('team_score', `Priced team ${unit} over…`, (r, sd, L) => (sd === 'home' ? r.hs : r.as) > L, true), ls('opp_score', `Its opponent ${unit} over…`, (r, sd, L) => (sd === 'home' ? r.as : r.hs) > L, true),
+        o('fav_cs', 'Favourite clean sheet', r => opFav(r, (f, d) => d === 0)), o('dog_cs', 'Underdog clean sheet', r => opFav(r, (f, d) => f === 0)),
+        o('fav_win2', 'Favourite wins by 2+', r => opFav(r, (f, d) => f - d >= 2))];
+    else if (sport === 'hockey') B = [btts, ...scoreMarkets, o('fav_win2', 'Favourite wins by 2+ (-1.5)', r => opFav(r, (f, d) => f - d >= 2)), o('dog_cover', 'Underdog covers +1.5', r => opFav(r, (f, d) => f - d < 2))];
+    else if (sport === 'basketball') B = [o('fav_win6', 'Favourite wins by 6+ (-5.5)', r => opFav(r, (f, d) => f - d >= 6)), o('fav_win11', 'Favourite wins by 11+ (-10.5)', r => opFav(r, (f, d) => f - d >= 11)), o('fav_win16', 'Favourite wins by 16+ (-15.5)', r => opFav(r, (f, d) => f - d >= 16)),
+        o('dog_cover6', 'Underdog covers +5.5', r => opFav(r, (f, d) => f - d < 6)), o('dog_cover11', 'Underdog covers +10.5', r => opFav(r, (f, d) => f - d < 11)), ...scoreMarkets];
+    else B = [o('straight', 'Straight sets (no set dropped)', r => Math.min(r.hs, r.as) === 0), o('decider', 'Goes to a decider', r => { const w = Math.max(r.hs, r.as), l = Math.min(r.hs, r.as); return w >= 2 && l === w - 1; }),
+        o('fav_straight', 'Favourite wins in straight sets', r => opFav(r, (f, d) => f > d && d === 0)), ...scoreMarkets];
+    if (mode === 'draw') B = B.filter(x => !x.side);                   // the "priced team" ones need a team row
+    return { A, B };
+}
+function opColSelection(sport, mode, all) {
+    const cat = opColCatalog(sport, mode), saved = opColState[sport] || {};
+    const med = arr => { const t = arr.slice().sort((a, b) => a - b); return t[t.length >> 1]; };
+    const nearest = (list, target) => list.reduce((best, x) => Math.abs(Number(x) - target) < Math.abs(Number(best) - target) ? x : best, list[0]);
+    const defA = (() => {
+        if (sport === 'basketball' && all && all.length) return nearest(cat.A.map(x => x.v), med(all.map(r => r.hs + r.as)));   // line nearest the median total of the stored games
+        return { soccer: '2.5', hockey: '5.5', tennis: '2.5', volleyball: '3.5' }[sport] || cat.A[0].v;
+    })();
+    const defB = { soccer: 'btts', hockey: 'btts', basketball: 'fav_win6', tennis: 'straight', volleyball: 'straight' }[sport];
+    const pick = (list, v, def) => list.find(x => x.v === v) || list.find(x => x.v === def) || list[0];
+    const A = pick(cat.A, saved.a, defA), Bm = pick(cat.B, saved.b, defB);
+    let line = null, lineOpts = null, B = Bm;
+    if (Bm.lines) {
+        lineOpts = Bm.lines;
+        const defLine = sport === 'basketball' && all && all.length ? nearest(Bm.lines, med(all.flatMap(r => [r.hs, r.as]))) : Bm.lines[0];
+        line = (saved.bl && Bm.lines.includes(saved.bl[Bm.v])) ? saved.bl[Bm.v] : defLine;
+        B = Object.assign({}, Bm, { fn: (r, side) => Bm.fnL(r, side, Number(line)) });
+    }
+    return { A, B, Bm, line, lineOpts, optsA: cat.A, optsB: cat.B };
+}
+function opColChange(which, value, marketId) {
+    const sport = mbdSport(), cur = opColState[sport] || {};
+    if (which === 'bl') { cur.bl = cur.bl || {}; cur.bl[marketId] = value; } else cur[which] = value;
+    opColState[sport] = cur;
+    try { localStorage.setItem(OP_COLS_KEY, JSON.stringify(opColState)); } catch (e) { /* not remembered */ }
+    opRender();
+}
+function opColSelectHtml(which, opts, selected) {
+    return `<select class="op-colsel" onclick="event.stopPropagation()" onchange="opColChange('${which}', this.value)" title="Pick the market for this column">${opts.map(x => `<option value="${x.v}" ${x.v === selected.v ? 'selected' : ''}>${x.label}</option>`).join('')}</select>`;
+}
+// header of the second market column: the market, and - for "scores over" markets - the line dropdown under it
+function opColBHeader(sel) {
+    let html = opColSelectHtml('b', sel.optsB, sel.Bm);
+    if (sel.lineOpts) html += `<br><select class="op-colsel op-colsel-line" onclick="event.stopPropagation()" onchange="opColChange('bl', this.value, '${sel.Bm.v}')" title="The score line">${sel.lineOpts.map(l => `<option value="${l}" ${l === sel.line ? 'selected' : ''}>over ${l}</option>`).join('')}</select>`;
+    return html;
+}
+function opAggregateTeams(obs, step, cols) {
     const map = new Map();
-    const blank = i => ({ i, label: opBandLabel(i, step), n: 0, w: 0, d: 0, l: 0, imp: 0, profit: 0, goals: 0, o25: 0, btts: 0 });
-    const add = (row, o) => { row.n++; row[o.res.toLowerCase()]++; row.imp += o.imp; row.profit += o.res === 'W' ? o.price - 1 : -1; row.goals += o.goals; if (o.goals > 2.5) row.o25++; if (o.btts) row.btts++; };
+    const blank = i => ({ i, label: opBandLabel(i, step), n: 0, w: 0, d: 0, l: 0, imp: 0, profit: 0, goals: 0, a: 0, an: 0, b: 0, bn: 0 });
+    const tally = (row, key, v) => { if (v === null || v === undefined) return; row[key + 'n']++; if (v) row[key]++; };      // a market that cannot be judged (no favourite) is left out of that column
+    const add = (row, o) => { row.n++; row[o.res.toLowerCase()]++; row.imp += o.imp; row.profit += o.res === 'W' ? o.price - 1 : -1; row.goals += o.goals; if (cols) { tally(row, 'a', cols.A.fn(o.r, o.side)); tally(row, 'b', cols.B.fn(o.r, o.side)); } };
     const total = blank(-2); total.label = 'All';
     obs.forEach(o => { const i = opBandOf(o.price, step); if (!map.has(i)) map.set(i, blank(i)); add(map.get(i), o); add(total, o); });
     const rows = [...map.values()].sort((a, b) => (a.i < 0 ? 1e9 : a.i) - (b.i < 0 ? 1e9 : b.i));
     return { rows, total };
 }
-function opAggregateDraws(records, f) {
+function opAggregateDraws(records, f, cols) {
     const map = new Map(), step = f.step;
-    const blank = i => ({ i, label: opBandLabel(i, step), n: 0, d: 0, imp: 0, profit: 0, goals: 0, o25: 0, btts: 0 });
+    const blank = i => ({ i, label: opBandLabel(i, step), n: 0, d: 0, imp: 0, profit: 0, goals: 0, a: 0, an: 0, b: 0, bn: 0 });
+    const tally = (row, key, v) => { if (v === null || v === undefined) return; row[key + 'n']++; if (v) row[key]++; };
     const total = blank(-2); total.label = 'All';
-    const add = (row, r, sum) => { const draw = r.hs === r.as; row.n++; if (draw) row.d++; row.imp += (1 / r.px) / sum; row.profit += draw ? r.px - 1 : -1; row.goals += r.hs + r.as; if (r.hs + r.as > 2.5) row.o25++; if (r.hs > 0 && r.as > 0) row.btts++; };
+    const add = (row, r, sum) => { const draw = r.hs === r.as; row.n++; if (draw) row.d++; row.imp += (1 / r.px) / sum; row.profit += draw ? r.px - 1 : -1; row.goals += r.hs + r.as; if (cols) { tally(row, 'a', cols.A.fn(r, null)); tally(row, 'b', cols.B.fn(r, null)); } };
     opSelect(records, f).filter(r => r.px > 1).forEach(r => { const sum = 1 / r.p1 + 1 / r.px + 1 / r.p2, i = opBandOf(r.px, step); if (!map.has(i)) map.set(i, blank(i)); add(map.get(i), r, sum); add(total, r, sum); });
     return { rows: [...map.values()].sort((a, b) => (a.i < 0 ? 1e9 : a.i) - (b.i < 0 ? 1e9 : b.i)), total };
 }
@@ -22947,31 +23019,32 @@ async function opRender() {
     const f = opFilters(), all = await opGetAll();
     document.getElementById('opTeamFilters').style.display = f.mode === 'team' ? '' : 'none';
     if (!all.length) { sum.textContent = ''; res.innerHTML = '<div style="opacity:.75; padding: 6px 0;">No history yet - use "Fetch history" (or "Check" on one date) first.</div>'; opLookup(); return; }
-    const soccer = mbdIsSoccer();
+    const soccer = mbdIsSoccer(), sportKey = mbdSport(), unit = SPORTS[sportKey].unit;
+    const colSel = opColSelection(sportKey, f.mode, all);
     const pct = (a, b) => b ? (100 * a / b).toFixed(1) + '%' : '-';
     const sgn = v => (v > 0 ? '+' : '') + v.toFixed(1);
     let head, body;
     if (f.mode === 'team') {
         const obsAll = opObservations(all, f);
-        const { rows, total } = opAggregateTeams(obsAll, f.step);
+        const { rows, total } = opAggregateTeams(obsAll, f.step, colSel);
         if (!total.n) { sum.textContent = ''; res.innerHTML = '<div style="opacity:.75; padding: 6px 0;">Nothing matches these filters.</div>'; opLookup(); return; }
         const line = r => {
             const win = 100 * r.w / r.n, imp = 100 * r.imp / r.n, [lo, hi] = opWilson(r.w, r.n), gap = win - imp, pr = r.profit / r.n;
-            return `<tr class="op-row ${r.n < f.minN ? 'op-low' : ''}${r.i === -2 ? ' op-total' : ''}" data-b="${r.i}" onclick="opRowTap(this)" title="Double-tap to list these matches"><td>${r.label}</td><td>${r.n}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${win.toFixed(1)}% <span class="op-pm">±${(50 * (hi - lo)).toFixed(1)}</span></td><td>${pct(r.d, r.n)}</td><td>${pct(r.l, r.n)}</td><td>${imp.toFixed(1)}%</td><td class="${gap > 0.05 ? 'op-pos' : gap < -0.05 ? 'op-neg' : ''}">${sgn(gap)}</td><td class="${pr > 0.0005 ? 'op-pos' : pr < -0.0005 ? 'op-neg' : ''}">${pr > 0 ? '+' : ''}${pr.toFixed(2)}</td>${soccer ? `<td>${(r.goals / r.n).toFixed(2)}</td><td>${pct(r.o25, r.n)}</td><td>${pct(r.btts, r.n)}</td>` : `<td>${(r.goals / r.n).toFixed(1)}</td>`}</tr>`;
+            return `<tr class="op-row ${r.n < f.minN ? 'op-low' : ''}${r.i === -2 ? ' op-total' : ''}" data-b="${r.i}" onclick="opRowTap(this)" title="Double-tap to list these matches"><td>${r.label}</td><td>${r.n}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${win.toFixed(1)}% <span class="op-pm">±${(50 * (hi - lo)).toFixed(1)}</span></td><td>${pct(r.d, r.n)}</td><td>${pct(r.l, r.n)}</td><td>${imp.toFixed(1)}%</td><td class="${gap > 0.05 ? 'op-pos' : gap < -0.05 ? 'op-neg' : ''}">${sgn(gap)}</td><td class="${pr > 0.0005 ? 'op-pos' : pr < -0.0005 ? 'op-neg' : ''}">${pr > 0 ? '+' : ''}${pr.toFixed(2)}</td><td>${(r.goals / r.n).toFixed(soccer ? 2 : 1)}</td><td>${pct(r.a, r.an)}</td><td>${pct(r.b, r.bn)}</td></tr>`;
         };
-        head = '<tr><th>Price</th><th>Teams</th><th>Won</th><th>Drew</th><th>Lost</th><th>Win %</th><th>Draw %</th><th>Loss %</th><th>Price implies</th><th>Gap</th><th>Profit per 1</th>' + (soccer ? '<th>Avg goals</th><th>Over 2.5</th><th>BTTS</th>' : `<th>Avg ${SPORTS[mbdSport()].unit}</th>`) + '</tr>';
+        head = '<tr><th>Price</th><th>Teams</th><th>Won</th><th>Drew</th><th>Lost</th><th>Win %</th><th>Draw %</th><th>Loss %</th><th>Price implies</th><th>Gap</th><th>Profit per 1</th><th>Avg ' + unit + '</th><th>' + opColSelectHtml('a', colSel.optsA, colSel.A) + '</th><th>' + opColBHeader(colSel) + '</th></tr>';
         body = rows.map(line).join('') + line(total);
-        sum.textContent = `${total.n.toLocaleString()} team prices from ${new Set(obsAll.map(o => o.r.id)).size.toLocaleString()} matches. Gap = win % minus the win chance the price implies (bookmaker margin removed). Profit per 1 = betting every team in the band to win. Greyed bands have fewer than ${f.minN} teams. Double-tap a row to list its matches.`;
+        sum.textContent = `${total.n.toLocaleString()} team prices from ${new Set(obsAll.map(o => o.r.id)).size.toLocaleString()} matches. Gap = win % minus the win chance the price implies (bookmaker margin removed). Profit per 1 = betting every team in the band to win. Greyed bands have fewer than ${f.minN} teams. The last two columns are markets you can change in their headers. Double-tap a row to list its matches.`;
     } else {
-        const { rows, total } = opAggregateDraws(all, f);
+        const { rows, total } = opAggregateDraws(all, f, colSel);
         if (!total.n) { sum.textContent = ''; res.innerHTML = '<div style="opacity:.75; padding: 6px 0;">Nothing matches these filters.</div>'; opLookup(); return; }
         const line = r => {
             const dr = 100 * r.d / r.n, imp = 100 * r.imp / r.n, [lo, hi] = opWilson(r.d, r.n), gap = dr - imp, pr = r.profit / r.n;
-            return `<tr class="op-row ${r.n < f.minN ? 'op-low' : ''}${r.i === -2 ? ' op-total' : ''}" data-b="${r.i}" onclick="opRowTap(this)" title="Double-tap to list these matches"><td>${r.label}</td><td>${r.n}</td><td>${r.d}</td><td>${dr.toFixed(1)}% <span class="op-pm">±${(50 * (hi - lo)).toFixed(1)}</span></td><td>${imp.toFixed(1)}%</td><td class="${gap > 0.05 ? 'op-pos' : gap < -0.05 ? 'op-neg' : ''}">${sgn(gap)}</td><td class="${pr > 0.0005 ? 'op-pos' : pr < -0.0005 ? 'op-neg' : ''}">${pr > 0 ? '+' : ''}${pr.toFixed(2)}</td><td>${(r.goals / r.n).toFixed(2)}</td><td>${pct(r.o25, r.n)}</td><td>${pct(r.btts, r.n)}</td></tr>`;
+            return `<tr class="op-row ${r.n < f.minN ? 'op-low' : ''}${r.i === -2 ? ' op-total' : ''}" data-b="${r.i}" onclick="opRowTap(this)" title="Double-tap to list these matches"><td>${r.label}</td><td>${r.n}</td><td>${r.d}</td><td>${dr.toFixed(1)}% <span class="op-pm">±${(50 * (hi - lo)).toFixed(1)}</span></td><td>${imp.toFixed(1)}%</td><td class="${gap > 0.05 ? 'op-pos' : gap < -0.05 ? 'op-neg' : ''}">${sgn(gap)}</td><td class="${pr > 0.0005 ? 'op-pos' : pr < -0.0005 ? 'op-neg' : ''}">${pr > 0 ? '+' : ''}${pr.toFixed(2)}</td><td>${(r.goals / r.n).toFixed(2)}</td><td>${pct(r.a, r.an)}</td><td>${pct(r.b, r.bn)}</td></tr>`;
         };
-        head = '<tr><th>Draw price</th><th>Matches</th><th>Drawn</th><th>Draw %</th><th>Price implies</th><th>Gap</th><th>Profit per 1</th><th>Avg goals</th><th>Over 2.5</th><th>BTTS</th></tr>';
+        head = '<tr><th>Draw price</th><th>Matches</th><th>Drawn</th><th>Draw %</th><th>Price implies</th><th>Gap</th><th>Profit per 1</th><th>Avg goals</th><th>' + opColSelectHtml('a', colSel.optsA, colSel.A) + '</th><th>' + opColBHeader(colSel) + '</th></tr>';
         body = rows.map(line).join('') + line(total);
-        sum.textContent = `${total.n.toLocaleString()} matches with a draw price. Profit per 1 = betting the draw in every match of the band. Double-tap a row to list its matches.`;
+        sum.textContent = `${total.n.toLocaleString()} matches with a draw price. Profit per 1 = betting the draw in every match of the band. The last two columns are markets you can change in their headers. Double-tap a row to list its matches.`;
     }
     res.innerHTML = `<table class="op-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
     opLookup();
