@@ -1627,6 +1627,13 @@
         .mbd-title { font-weight: 700; cursor: pointer; user-select: none; }
         .mbd-title small { font-weight: 400; opacity: .75; }
         .mbd-hidden { display: none; }
+        .mbd-stand-filters { margin: 8px 0; }
+        .mbd-stand-filters summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+        .mbd-sf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
+        .mbd-sf-grid > div { display: flex; flex-direction: column; gap: 4px; font-size: 12px; min-width: 0; }
+        .mbd-sf-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+        .mbd-sf-grid input, .mbd-sf-grid select { width: 100%; min-width: 0; padding: 6px; box-sizing: border-box; }
+        .mbd-pos { opacity: .7; }
         .mbd-help, .mbd-status { font-size: 12px; margin: 6px 0; opacity: .85; }
         .mbd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
         .mbd-check { display: flex; align-items: center; gap: 4px; font-size: 13px; }
@@ -3261,6 +3268,47 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                             <label class="mbd-check" title="Matches being played right now (in play / half-time)"><input type="checkbox" id="mbdIncLive" checked onchange="mbdRender()"> 🔴 Live (in play)</label>
                             <label class="mbd-check"><input type="checkbox" id="mbdIncFinished" onchange="mbdRender()"> ✅ Finished</label>
                         </div>
+                        <details id="mbdStandBox" class="mbd-stand-filters">
+                            <summary>🏆 Position &amp; points filters <small id="mbdStandCount"></small></summary>
+                            <div class="mbd-help">Same rules as the Teams table. While a filter is on, the standings of the competitions in your list are fetched automatically (up to 2 API requests per competition, reused for 6 hours). Competitions without a standings table, such as most knockout cups, can't pass.</div>
+                            <div class="mbd-row"><label class="mbd-check">Apply to:
+                                <select id="mbdFApply" onchange="mbdRender()" style="padding: 6px; width: auto;">
+                                    <option value="auto">auto (follows "Price of" when sorting by price)</option>
+                                    <option value="either">either team</option>
+                                    <option value="home">home team</option>
+                                    <option value="away">away team</option>
+                                    <option value="fav">favourite</option>
+                                    <option value="dog">underdog</option>
+                                </select></label></div>
+                            <div class="mbd-sf-grid">
+                                <div><b>🏆 Position</b><input type="number" id="mbdFPos" min="1" placeholder="Exact position" oninput="mbdRender()"></div>
+                                <div><b>🏆 Position range</b><span class="mbd-sf-pair"><input type="number" id="mbdFPosMin" min="1" placeholder="Min position" oninput="mbdRender()"><input type="number" id="mbdFPosMax" min="1" placeholder="Max position" oninput="mbdRender()"></span></div>
+                                <div><b>📊 Point difference</b><select id="mbdFExactMode" onchange="mbdStandModeChanged()">
+<option value="leader">behind the league leader</option>
+<option value="fixture">between the two teams</option>
+<option value="both">both (leader AND between teams)</option>
+</select>
+                                    <input type="number" id="mbdFExact" min="0" placeholder="Points behind leader" oninput="mbdRender()">
+                                    <input type="number" id="mbdFExactFix" min="0" placeholder="Points between teams" oninput="mbdRender()" style="display:none">
+                                    <select id="mbdFExactDir" onchange="mbdRender()" title="Which team is ahead on points"><option value="either">↔️ either team ahead</option><option value="above">⬆️ added team above</option><option value="below">⬇️ added team below</option></select></div>
+                                <div><b>📊 Point difference range</b><select id="mbdFRangeMode" onchange="mbdStandModeChanged()">
+<option value="leader">behind the league leader</option>
+<option value="fixture">between the two teams</option>
+<option value="both">both (leader AND between teams)</option>
+</select>
+                                    <span class="mbd-sf-pair"><input type="number" id="mbdFMin" min="0" placeholder="Min behind" oninput="mbdRender()"><input type="number" id="mbdFMax" min="0" placeholder="Max behind" oninput="mbdRender()"></span>
+                                    <span class="mbd-sf-pair" id="mbdFFixPair" style="display:none"><input type="number" id="mbdFFixMin" min="0" placeholder="Min between" oninput="mbdRender()"><input type="number" id="mbdFFixMax" min="0" placeholder="Max between" oninput="mbdRender()"></span>
+                                    <select id="mbdFRangeDir" onchange="mbdRender()" title="Which team is ahead on points"><option value="either">↔️ either team ahead</option><option value="above">⬆️ added team above</option><option value="below">⬇️ added team below</option></select></div>
+                                <div><b>⚽ Opponent position range</b><span class="mbd-sf-pair" title="Both boxes: between the two. Min only: that position or better. Max only: that position or worse."><input type="number" id="mbdFOppMin" min="1" placeholder="Min position" oninput="mbdRender()"><input type="number" id="mbdFOppMax" min="1" placeholder="Max position" oninput="mbdRender()"></span></div>
+                            </div>
+                            <div class="mbd-row">
+                                <button type="button" class="mbd-mini" onclick="mbdStandReset()">🔄 Reset these filters</button>
+                            </div>
+                        </details>
+                        <div class="mbd-row" id="mbdStandNoteRow" style="display:none">
+                            <span id="mbdStandNote" class="mbd-help"></span>
+                            <button type="button" class="mbd-mini" id="mbdStandLoadBtn" onclick="mbdStandMore()" style="display:none"></button>
+                        </div>
                         <div class="mbd-row">
                             <button type="button" class="btn btn-primary btn-small" onclick="mbdFetch(false)">Fetch matches</button>
                             <button type="button" class="btn btn-secondary btn-small" onclick="mbdFetch(true)" title="Fetch this date again from the API">🔄</button>
@@ -3270,7 +3318,7 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                         <div id="mbdList" class="mbd-list"></div>
                         <div class="mbd-row mbd-soccer-only">
                             <label class="mbd-check">Teams:
-                                <select id="mbdSide" style="padding: 6px; width: auto;"><option value="both">both teams</option><option value="home">home team only</option><option value="away">away team only</option></select>
+                                <select id="mbdSide" onchange="mbdRender()" style="padding: 6px; width: auto;"><option value="both">both teams</option><option value="home">home team only</option><option value="away">away team only</option></select>
                             </label>
                             <label class="mbd-check"><input type="checkbox" id="mbdLoadOdds"> Also load odds (1 request per match)</label>
                         </div>
@@ -22275,6 +22323,7 @@ function mbdApplySportUI() {
 function mbdSportChanged() {
     try { localStorage.setItem(SPORT_KEY, mbdSport()); } catch (e) { /* not remembered */ }
     mbdMatches = []; mbdFetchedDate = ''; mbdSelection.clear(); mbdOpenGroups.clear();
+    mbdSfBudget = MBD_SF_STEP; mbdSfPaused = '';
     mbdApplySportUI(); mbdRangeHint(); mbdRender();
     opBuildHistIndex(); opRefreshStored(); opRender();
 }
@@ -22364,6 +22413,8 @@ async function mbdFetch(force) {
         mbdMatches = merged;
         mbdFetchedDate = R.days.length > 1 ? `${R.from} → ${R.to}` : R.from;
     };
+    mbdSfBudget = MBD_SF_STEP; mbdSfPaused = '';
+    if (force) mbdSfTables = {};
     if (!todo.length) { showCached(); mbdRangeHint(); mbdRender(); return; }
     mbdBusy = true;
     let usedBerlin = false, problem = '', got = 0;
@@ -22392,12 +22443,199 @@ async function mbdFetch(force) {
     } finally { mbdBusy = false; }
 }
 
-function mbdVisibleMatches() {
+// ---- position / point difference / opponent position filters for the day list (same rules as the Teams table) ----
+const MBD_STAND_INPUTS = ['mbdFPos', 'mbdFPosMin', 'mbdFPosMax', 'mbdFExact', 'mbdFExactFix', 'mbdFMin', 'mbdFMax', 'mbdFFixMin', 'mbdFFixMax', 'mbdFOppMin', 'mbdFOppMax'];
+let mbdStandCache = new Map();                 // team name -> { pos, pts, leader } | null, rebuilt on every use
+function mbdStandFilters() {
+    const v = id => (document.getElementById(id) || {}).value || '';
+    const n = id => v(id) === '' ? null : parseInt(v(id), 10);
+    const exMode = v('mbdFExactMode') || 'leader', rMode = v('mbdFRangeMode') || 'leader';
+    const F = {
+        pos: n('mbdFPos'), posMin: n('mbdFPosMin'), posMax: n('mbdFPosMax'), oppMin: n('mbdFOppMin'), oppMax: n('mbdFOppMax'),
+        exLead: exMode !== 'fixture' ? n('mbdFExact') : null,
+        exFix: exMode === 'fixture' ? n('mbdFExact') : exMode === 'both' ? n('mbdFExactFix') : null,
+        exDir: v('mbdFExactDir') || 'either',
+        leadMin: rMode !== 'fixture' ? n('mbdFMin') : null, leadMax: rMode !== 'fixture' ? n('mbdFMax') : null,
+        fixMin: rMode === 'fixture' ? n('mbdFMin') : rMode === 'both' ? n('mbdFFixMin') : null,
+        fixMax: rMode === 'fixture' ? n('mbdFMax') : rMode === 'both' ? n('mbdFFixMax') : null,
+        rDir: v('mbdFRangeDir') || 'either'
+    };
+    F.count = [F.pos !== null, F.posMin !== null || F.posMax !== null, F.exLead !== null || F.exFix !== null,
+        [F.leadMin, F.leadMax, F.fixMin, F.fixMax].some(x => x !== null), F.oppMin !== null || F.oppMax !== null].filter(Boolean).length;
+    F.active = F.count > 0;
+    return F;
+}
+// ---- standings of the competitions in the day list, fetched on demand (all sports; independent of Saved Tables) ----
+const MBD_SF_KEY = 'soccer_betting_mbd_stand_cache', MBD_SF_TTL = 6 * 3600 * 1000, MBD_SF_STEP = 15;
+let mbdSfTables = {};                 // "sport|tournament url" -> { at, rows, ids } (rows empty = no table)
+let mbdSfBudget = MBD_SF_STEP, mbdSfLoading = '', mbdSfPaused = '', mbdSfTimer = null;
+try { mbdSfTables = JSON.parse(localStorage.getItem(MBD_SF_KEY) || '{}') || {}; } catch (e) { mbdSfTables = {}; }
+function mbdSfKey(m) { return `${mbdSport()}|${(m.tournament || {}).tournament_url || ''}`; }
+function mbdSfEntry(key) { const e = mbdSfTables[key]; return e && Date.now() - e.at < MBD_SF_TTL ? e : null; }
+function mbdSfStore(key, rows, ids) {
+    mbdSfTables[key] = { at: Date.now(), rows, ids };
+    const keep = Object.entries(mbdSfTables).filter(([, e]) => e.rows.length && Date.now() - e.at < MBD_SF_TTL).sort((a, b) => b[1].at - a[1].at).slice(0, 150);
+    try { localStorage.setItem(MBD_SF_KEY, JSON.stringify(Object.fromEntries(keep))); } catch (e) { /* kept for this session only */ }
+}
+// { pos, pts, leader } of a side in its competition's table, or null
+function mbdStandInfo(m, sideKey) {
+    const e = mbdSfEntry(mbdSfKey(m));
+    if (!e || !e.rows.length) return null;
+    const tm = m[sideKey], name = String(tm.name || '').toLowerCase().trim();
+    const same = r => (tm.team_id && r.team_id === tm.team_id) || String(r.name || '').toLowerCase().trim() === name;
+    let rows = e.rows;
+    if (mbdIsSoccer()) {                                   // grouped competitions: position and leader inside the team's group
+        const runs = detectGroupRunsByPoints(rows);
+        if (isConfidentGrouping(runs)) rows = (runs.find(r => r.teams.some(same)) || { teams: [] }).teams;
+    }
+    const i = rows.findIndex(same);
+    if (i < 0) return null;
+    const num = v => v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
+    const all = rows.map(r => num(r.points)).filter(v => v !== null);
+    return { pos: num(rows[i].rank) !== null && rows === e.rows ? num(rows[i].rank) : i + 1, pts: num(rows[i].points), leader: all.length ? Math.max(...all) : null };
+}
+// competitions still to fetch, in the order the current sort shows them
+function mbdSfPending() {
+    const out = new Map();
+    mbdGroups(mbdVisibleMatches(true)).forEach(g => g.items.forEach(m => {
+        const t = m.tournament || {}, key = mbdSfKey(m);
+        if (!t.tournament_url || mbdKind(m) === 'friendly' || mbdSfEntry(key) || out.has(key)) return;
+        out.set(key, { key, url: t.tournament_url, label: t.full_name || t.name });
+    }));
+    return [...out.values()];
+}
+function mbdSfUpdateNote(F) {
+    const row = document.getElementById('mbdStandNoteRow'), note = document.getElementById('mbdStandNote'), btn = document.getElementById('mbdStandLoadBtn');
+    if (!row) return;
+    const on = F.active && !!mbdFetchedDate;
+    row.style.display = on ? '' : 'none';
+    if (!on) return;
+    const left = mbdSfPending().length;
+    const apply = mbdStandApply(F);
+    const who = { either: 'either team', home: 'the home team', away: 'the away team', fav: 'the favourite', dog: 'the underdog' }[apply];
+    let text = `Position & points filters apply to ${who}.`, button = '';
+    if (mbdSfLoading) text = `⏳ Fetching standings: ${mbdSfLoading} (${left} left)…`;
+    else if (left && !isApiModeEnabled()) text = `Turn on "Use API Data Source" to fetch standings (${left} competitions not checked).`;
+    else if (left && mbdSfPaused) { text = `⚠️ ${mbdSfPaused} ${left} competitions not checked.`; button = '🔄 Retry'; }
+    else if (left && mbdSfBudget <= 0) { text += ` ${left} competitions not checked yet.`; button = `⬇️ Check next ${Math.min(left, MBD_SF_STEP)} (up to ${Math.min(left, MBD_SF_STEP) * 2} requests)`; }
+    else if (left) {
+        text = `⏳ Checking standings of ${left} competitions…`;
+        clearTimeout(mbdSfTimer); mbdSfTimer = setTimeout(mbdSfLoad, 800);       // wait until typing has stopped
+    }
+    note.textContent = text;
+    btn.textContent = button; btn.style.display = button ? '' : 'none';
+}
+function mbdStandMore() { mbdSfPaused = ''; if (mbdSfBudget <= 0) mbdSfBudget = MBD_SF_STEP; mbdRender(); }
+async function mbdSfLoad() {
+    if (mbdSfLoading || mbdSfPaused || !isApiModeEnabled()) return;
+    try {
+        while (mbdSfBudget > 0 && mbdStandFilters().active) {
+            const next = mbdSfPending()[0];
+            if (!next) break;
+            mbdSfLoading = next.label; mbdSfBudget--; mbdRender();
+            let rows = [], ids = await mbdGetJson(`${API_BASE_URL}/tournaments/ids?tournament_url=${encodeURIComponent(next.url)}`);
+            if (ids && ids.tournament_id) {
+                const data = await mbdGetJson(v2StandingsUrl(ids, 'overall'));
+                if (Array.isArray(data)) rows = data.map(r => ({ name: r.name, team_id: r.team_id, rank: r.rank || r.position, points: r.points, matches_played: r.matches_played, wins: r.wins, draws: r.draws, losses: r.losses, goals: r.goals, goal_difference: r.goal_difference }));
+            }
+            mbdSfStore(next.key, rows, ids && ids.tournament_id ? { tournament_id: ids.tournament_id, tournament_stage_id: ids.tournament_stage_id } : null);
+            await new Promise(res => setTimeout(res, 250));
+        }
+    } catch (e) {
+        if (e instanceof ApiDisabledError) mbdSfPaused = 'The API is not available.';
+        else mbdSfPaused = e && e.rateLimit ? 'API rate limit reached, try again in a moment.' : 'Network or API error.';
+    } finally { mbdSfLoading = ''; mbdRender(); }
+}
+// soccer cards need a stored table: reuse the ones just fetched for the leagues being added (no extra requests)
+function mbdSfKeepTables(matches) {
+    let saved = 0;
+    matches.forEach(m => {
+        const t = m.tournament || {}, e = mbdSfEntry(mbdSfKey(m));
+        if (mbdKind(m) !== 'league' || !e || !e.rows.length || !t.tournament_url) return;
+        const dn = `${t.country_name ? t.country_name + ' - ' : ''}${t.name || ''}`;
+        if (completeApiStandings[dn] || Object.values(completeApiStandings).some(x => x && x.tournament_url === t.tournament_url)) return;
+        buildTeamIdMap(e.rows);
+        completeApiStandings[dn] = Object.assign({ standings: e.rows, timestamp: e.at, country: t.country_name, tournament: t.name, tournament_url: t.tournament_url }, e.ids);
+        saved++;
+    });
+    if (saved) saveCompleteApiStandings();
+}
+// does this side ('home_team' | 'away_team') of the match pass every filter?
+function mbdStandSidePass(m, sideKey, F) {
+    const me = mbdStandInfo(m, sideKey);
+    const opp = mbdStandInfo(m, sideKey === 'home_team' ? 'away_team' : 'home_team');
+    const inside = (x, lo, hi) => (lo === null || x >= lo) && (hi === null || x <= hi);
+    if (F.pos !== null || F.posMin !== null || F.posMax !== null) {
+        if (!me || (F.pos !== null && me.pos !== F.pos) || !inside(me.pos, F.posMin, F.posMax)) return false;
+    }
+    if (F.exLead !== null || F.leadMin !== null || F.leadMax !== null) {
+        if (!me || me.pts === null || me.leader === null) return false;
+        const behind = me.leader - me.pts;
+        if ((F.exLead !== null && behind !== F.exLead) || !inside(behind, F.leadMin, F.leadMax)) return false;
+    }
+    if (F.exFix !== null || F.fixMin !== null || F.fixMax !== null) {
+        if (!me || !opp || me.pts === null || opp.pts === null) return false;
+        const gap = Math.abs(me.pts - opp.pts);
+        let side = me.pts > opp.pts ? 'above' : me.pts < opp.pts ? 'below' : 'level';
+        if (side === 'level' && me.pos !== opp.pos) side = me.pos < opp.pos ? 'above' : 'below';
+        if (F.exFix !== null && (gap !== F.exFix || (F.exDir !== 'either' && side !== F.exDir))) return false;
+        if ((F.fixMin !== null || F.fixMax !== null) && (!inside(gap, F.fixMin, F.fixMax) || (F.rDir !== 'either' && side !== F.rDir))) return false;
+    }
+    if (F.oppMin !== null || F.oppMax !== null) {
+        if (!opp) return false;
+        if (F.oppMin !== null && F.oppMax !== null) { if (!inside(opp.pos, Math.min(F.oppMin, F.oppMax), Math.max(F.oppMin, F.oppMax))) return false; }
+        else if (F.oppMin !== null ? opp.pos > F.oppMin : opp.pos < F.oppMax) return false;
+    }
+    return true;
+}
+// which team the filters look at
+function mbdStandApply() {
+    const v = id => (document.getElementById(id) || {}).value || '';
+    const chosen = v('mbdFApply') || 'auto';
+    if (chosen !== 'auto') return chosen;
+    const priceOf = v('mbdSortSide');
+    return v('mbdSort') !== 'time' && ['fav', 'dog', 'home', 'away'].includes(priceOf) ? priceOf : 'either';
+}
+// the teams of a match that count: the "Teams:" option (soccer), narrowed by these filters
+function mbdStandSides(m, side, F) {
+    let keys = mbdSidesFor(m, mbdIsSoccer() ? side : 'both');
+    if (!F.active) return keys;
+    const apply = mbdStandApply();
+    if (apply !== 'either') { const only = mbdSidesFor(m, apply); keys = keys.filter(k => only.includes(k)); }
+    return keys.filter(k => mbdStandSidePass(m, k, F));
+}
+function mbdStandPosHtml(m, sideKey, on) {
+    const i = on ? mbdStandInfo(m, sideKey) : null;
+    return i ? ` <small class="mbd-pos">(#${i.pos}${i.pts === null ? '' : `, ${i.pts} pts`})</small>` : '';
+}
+function mbdStandModeChanged() {
+    const $ = id => document.getElementById(id);
+    const em = $('mbdFExactMode').value, rm = $('mbdFRangeMode').value;
+    $('mbdFExact').placeholder = em === 'fixture' ? 'Points between teams' : 'Points behind leader';
+    $('mbdFExactFix').style.display = em === 'both' ? '' : 'none';
+    $('mbdFExactDir').style.display = em === 'leader' ? 'none' : '';
+    $('mbdFMin').placeholder = rm === 'fixture' ? 'Min between' : 'Min behind';
+    $('mbdFMax').placeholder = rm === 'fixture' ? 'Max between' : 'Max behind';
+    $('mbdFFixPair').style.display = rm === 'both' ? '' : 'none';
+    $('mbdFRangeDir').style.display = rm === 'leader' ? 'none' : '';
+    mbdRender();
+}
+function mbdStandReset() {
+    MBD_STAND_INPUTS.forEach(id => { document.getElementById(id).value = ''; });
+    ['mbdFExactMode', 'mbdFRangeMode'].forEach(id => { document.getElementById(id).value = 'leader'; });
+    ['mbdFExactDir', 'mbdFRangeDir'].forEach(id => { document.getElementById(id).value = 'either'; });
+    document.getElementById('mbdFApply').value = 'auto';
+    mbdStandModeChanged();
+}
+document.addEventListener('DOMContentLoaded', mbdStandModeChanged);
+
+function mbdVisibleMatches(skipStand) {
     const inc = { cup: (document.getElementById('mbdIncCups') || {}).checked, league: (document.getElementById('mbdIncLeagues') || {}).checked, friendly: (document.getElementById('mbdIncFriendly') || {}).checked };
     const incStatus = { notStarted: (document.getElementById('mbdIncNotStarted') || { checked: true }).checked, live: (document.getElementById('mbdIncLive') || { checked: true }).checked, finished: (document.getElementById('mbdIncFinished') || { checked: false }).checked };
     const incNoOdds = (document.getElementById('mbdIncNoOdds') || { checked: true }).checked;
     const q = ((document.getElementById('mbdSearch') || {}).value || '').toLowerCase().trim();
     const oddsR = mbdOddsRange();
+    const F = mbdStandFilters(), teamsOpt = (document.getElementById('mbdSide') || {}).value || 'both';
     return mbdMatches.filter(m => {
         if (!inc[mbdKind(m)]) return false;
         if (!incNoOdds && !mbdHasOdds(m)) return false;
@@ -22407,6 +22645,7 @@ function mbdVisibleMatches() {
             const hay = `${m.tournament.full_name || ''} ${m.tournament.name || ''} ${m.home_team.name} ${m.away_team.name}`.toLowerCase();
             if (!hay.includes(q)) return false;
         }
+        if (!skipStand && F.active && !mbdStandSides(m, teamsOpt, F).length) return false;
         return true;
     });
 }
@@ -22579,9 +22818,17 @@ function mbdRender() {
     mbdSyncSortSide();
     const list = document.getElementById('mbdList'), status = document.getElementById('mbdStatus');
     if (!list) return;
-    if (!mbdFetchedDate) { list.innerHTML = ''; mbdUpdateBar(); return; }
+    if (!mbdFetchedDate) {
+        const c = document.getElementById('mbdStandCount'), n = mbdStandFilters().count;
+        if (c) c.textContent = n ? `(${n} on)` : '';
+        mbdSfUpdateNote(mbdStandFilters());
+        list.innerHTML = ''; mbdUpdateBar(); return;
+    }
     const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
     const visible = mbdVisibleMatches();
+    const standF = mbdStandFilters();
+    const countEl = document.getElementById('mbdStandCount'); if (countEl) countEl.textContent = standF.count ? `(${standF.count} on)` : '';
+    mbdSfUpdateNote(standF);
     const groups = mbdGroups(visible);
     const compCount = new Set(visible.map(m => m.tournament.tournament_url || m.tournament.full_name)).size;     // real competitions (the mixed sort has one group)
     const searching = !!((document.getElementById('mbdSearch') || {}).value || '').trim();
@@ -22593,6 +22840,7 @@ function mbdRender() {
     if (status) status.textContent = `${mbdFetchedDate}: ${mbdMatches.length} matches (${mbdIsSoccer() ? `${kinds.cup} cups / tournaments, ${kinds.league} league, ${kinds.friendly} friendlies; ` : ''}${noOdds} without odds; ${states.notStarted} not started, ${states.live} live, ${states.finished} finished). Showing ${visible.length} in ${compCount} competition${compCount === 1 ? '' : 's'}.${mbdRangeNote()}${mbdZoneNote}`;
     if (!groups.length) {
         list.innerHTML = '<div class="mbd-empty">No matches fit the filters. Tick another type (cups, leagues, friendlies, without odds), tick another status (not started, live, finished), or search for another name.</div>';
+        if (standF.active) list.innerHTML = '<div class="mbd-empty">No matches fit the position &amp; points filters. Standings may still be loading (see the line above), or these competitions have no table. Widen or reset the filters, or check the other options above.</div>';
         mbdUpdateBar(); return;
     }
     const addedIdx = mbdAddedIndex();
@@ -22604,7 +22852,7 @@ function mbdRender() {
             const st = mbdStatusText(m), od = mbdOddsText(m);
             return `<label class="mbd-row-match ${mbdSelection.has(m.match_id) ? 'mbd-picked' : ''}"><input type="checkbox" ${mbdSelection.has(m.match_id) ? 'checked' : ''} data-id="${esc(m.match_id)}" onchange="mbdToggle(this.dataset.id, this.checked)">
                 <span class="mbd-time">${multiDay ? `<small class="mbd-day">${esc(toLocalDateString(dt).slice(5))}</small>` : ''}${esc(toAppTimeString(dt))}</span>
-                <span class="mbd-teams">${esc(m.home_team.name)} <small>vs</small> ${esc(m.away_team.name)}${g.flat ? `<small class="mbd-comp" data-mid="${esc(m.match_id)}" onclick="event.preventDefault(); mbdCompTap(this)" title="Double-tap to see this competition's standings with this fixture's teams banded">${esc(m.tournament.full_name || m.tournament.name)}</small>` : ''}</span>
+                <span class="mbd-teams">${esc(m.home_team.name)}${mbdStandPosHtml(m, 'home_team', standF.active)} <small>vs</small> ${esc(m.away_team.name)}${mbdStandPosHtml(m, 'away_team', standF.active)}${g.flat ? `<small class="mbd-comp" data-mid="${esc(m.match_id)}" onclick="event.preventDefault(); mbdCompTap(this)" title="Double-tap to see this competition's standings with this fixture's teams banded">${esc(m.tournament.full_name || m.tournament.name)}</small>` : ''}</span>
                 ${st ? `<span class="mbd-chip">${esc(st)}</span>` : ''}${od ? `<small class="mbd-odds">${mbdOddsHtml(m)}</small>` : ''}${od && histOn ? mbdHistHtml(m) : ''}</label>`;
         }).join('') : '';
         return `<div class="mbd-group"><div class="mbd-group-head" data-g="${esc(g.key)}" onclick="mbdToggleGroup(this.dataset.g)"><span class="mbd-head-label ${!g.flat && mbdGroupAddedCount(g.items, addedIdx) ? 'mbd-added' : ''}" title="${esc(mbdAddedTitle(mbdGroupAddedCount(g.items, addedIdx), g.items.length))}">${open ? '▾' : '▸'} ${esc(g.label)} <b>(${g.items.length}${ticked ? `, ${ticked} ticked` : ''})</b></span><span class="mbd-head-btns">${g.flat ? '' : `<button type="button" class="mbd-mini mbd-stand-btn ${mbdStandings[g.key] ? 'on' : ''}" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdToggleStandings(this.dataset.g)" title="Show this competition's standings table (2 API requests) - you can save it">📊</button>`}<button type="button" class="mbd-mini mbd-tick-all" data-g="${esc(g.key)}" onclick="event.stopPropagation(); mbdTickGroup(this.dataset.g)" title="Tick / untick every match shown in this competition">all</button></span></div>${mbdStandingsPanelHtml(g)}${rows}</div>`;
@@ -23528,9 +23776,13 @@ async function mbdAddTicked() {
     const allTicked = mbdMatches.filter(m => mbdSelection.has(m.match_id)).sort((a, b) => a.timestamp - b.timestamp);
     if (!allTicked.length) { showAlert('Tick one or more matches first.', 'warning'); return; }
     const side = (document.getElementById('mbdSide') || {}).value || 'both';
-    const sidesOf = m => mbdSidesFor(m, side);
+    const standF = mbdStandFilters();
+    const sideMap = new Map(allTicked.map(m => [m, mbdStandSides(m, side, standF)]));     // worked out once, before any card or table changes
+    const sidesOf = m => sideMap.get(m);
+    if (standF.active) mbdSfKeepTables(allTicked.filter(m => sideMap.get(m).length));
     // matches the chosen Teams option has nothing to add for (favourite / underdog options need a clear favourite)
     const noSide = allTicked.filter(m => !sidesOf(m).length);
+    if (noSide.length === allTicked.length && standF.active) { showAlert('None of the ticked matches has a team that passes the position & points filters. Widen or reset those filters, or wait for the standings to finish loading.', 'warning'); return; }
     if (noSide.length === allTicked.length) { showAlert(`None of the ticked matches has a clear ${/dog/.test(side) ? 'underdog' : 'favourite'} for this option (no 1X2 price for both teams, or equal prices, or the other side is the favourite). Pick another "Teams" option or other matches.`, 'warning'); return; }
     // League matches are only added once their league table is saved (cards need it for position, form and stats).
     // Cups/friendlies have no table to wait for, and "Auto-fetch & save league tables" saves them as part of adding.
@@ -23595,7 +23847,8 @@ async function mbdAddTicked() {
     const section = document.getElementById('teamsSection'); if (section) section.classList.remove('hidden');
     showAlert(`${added} card${added === 1 ? '' : 's'} added${updated ? `, ${updated} existing card${updated === 1 ? '' : 's'} switched to the ticked match` : ''}${same ? `, ${same} already on this match` : ''}.${added && touched.some(t => t.cupOnly) ? ' Teams whose league table isn\'t loaded have no position or points.' : ''}`, 'success');
     if (heldBackMsg && ticked.length) setTimeout(() => showAlert(heldBackMsg, 'warning'), 600);   // after the 'cards added' note
-    if (noSide.length) setTimeout(() => showAlert(`${noSide.length} ticked match${noSide.length === 1 ? ' was' : 'es were'} skipped: nothing to add for "${(document.getElementById('mbdSide').selectedOptions[0] || {}).textContent || side}" there (no clear favourite). Their ticks are kept.`, 'info'), 1200);
+    if (noSide.length && standF.active) setTimeout(() => showAlert(`${noSide.length} ticked match${noSide.length === 1 ? ' was' : 'es were'} skipped: no team to add passes your filters. Their ticks are kept.`, 'info'), 1200);
+    else if (noSide.length) setTimeout(() => showAlert(`${noSide.length} ticked match${noSide.length === 1 ? ' was' : 'es were'} skipped: nothing to add for "${(document.getElementById('mbdSide').selectedOptions[0] || {}).textContent || side}" there (no clear favourite). Their ticks are kept.`, 'info'), 1200);
     ticked.forEach(m => mbdSelection.delete(m.match_id));   // keep the ticks of matches that were held back
     mbdRender();
     if (touched.length) revealBulkPanel();                  // show the switches (incl. the visible-league ones) right away
