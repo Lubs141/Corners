@@ -1635,7 +1635,7 @@
         .mbd-sf-grid input, .mbd-sf-grid select { width: 100%; min-width: 0; padding: 6px; box-sizing: border-box; }
         .mbd-sf-grid input[type="checkbox"] { width: auto; flex: none; }
         .mbd-stand-filters .mbd-check { flex-wrap: wrap; max-width: 100%; }
-        .mbd-pos { display: inline-block; padding: 1px 6px; border-radius: 6px; background: #ffd54a; color: #1a1a1a; font-size: .85em; font-weight: 700; white-space: nowrap; }
+        .mbd-pos { display: inline-block; padding: 1px 6px; border-radius: 6px; background: #ffd54a; color: #c00000 !important; -webkit-text-fill-color: #c00000; font-size: .85em; font-weight: 700; white-space: nowrap; }
         .mbd-help, .mbd-status { font-size: 12px; margin: 6px 0; opacity: .85; }
         .mbd-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
         .mbd-check { display: flex; align-items: center; gap: 4px; font-size: 13px; }
@@ -3303,7 +3303,7 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
                                     <span class="mbd-sf-pair"><input type="number" id="mbdFMin" min="0" placeholder="Min behind" oninput="mbdRender()"><input type="number" id="mbdFMax" min="0" placeholder="Max behind" oninput="mbdRender()"></span>
                                     <span class="mbd-sf-pair" id="mbdFFixPair" style="display:none"><input type="number" id="mbdFFixMin" min="0" placeholder="Min between" oninput="mbdRender()"><input type="number" id="mbdFFixMax" min="0" placeholder="Max between" oninput="mbdRender()"></span>
                                     <select id="mbdFRangeDir" onchange="mbdRender()" title="Which team is ahead on points"><option value="either">↔️ either team ahead</option><option value="above">⬆️ added team above</option><option value="below">⬇️ added team below</option></select></div>
-                                <div><b>⚽ Opponent position range</b><span class="mbd-sf-pair" title="Both boxes: between the two. Min only: that position or better. Max only: that position or worse."><input type="number" id="mbdFOppMin" min="1" placeholder="Min position" oninput="mbdRender()"><input type="number" id="mbdFOppMax" min="1" placeholder="Max position" oninput="mbdRender()"></span></div>
+                                <div><b>⚽ Opponent position range</b><span class="mbd-sf-pair" title="Both boxes: between the two. Min only: that position number or higher (weaker opponents). Max only: that number or lower (stronger opponents)."><input type="number" id="mbdFOppMin" min="1" placeholder="Min position" oninput="mbdRender()"><input type="number" id="mbdFOppMax" min="1" placeholder="Max position" oninput="mbdRender()"></span></div>
                                 <div><b>🎮 Minimum matches played</b><input type="number" id="mbdFMinPlayed" min="0" placeholder="Both teams, at least" oninput="mbdRender()"></div>
                                 <div><b>↕️ Position gap between teams</b><input type="number" id="mbdFGap" min="0" placeholder="At least this many places" oninput="mbdRender()"></div>
                                 <div><b>📐 Position relative to table size</b><select id="mbdFRel" onchange="mbdRender()"><option value="">any</option><option value="top25">top 25%</option><option value="top50">top half</option><option value="bot50">bottom half</option><option value="bot25">bottom 25%</option></select></div>
@@ -3786,7 +3786,7 @@ body.dark-mode .ss-item mark { background: #6b5b13; color: #fff; }
 
 <div class="filter-group"><label class="filter-label" for="opponentMinPositionFilterInput">⚽ Opponent Position Range:</label>
 
-<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;"><input id="opponentMinPositionFilterInput" min="1" oninput="filterTeamsTable()" placeholder="Min position" style="padding: 10px;" title="Filter teams whose opponents are at or above this minimum position (better teams)" type="number" /> <input id="opponentMaxPositionFilterInput" min="1" oninput="filterTeamsTable()" placeholder="Max position" style="padding: 10px;" title="Filter teams whose opponents are at or below this maximum position (weaker teams)" type="number" /></div>
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;"><input id="opponentMinPositionFilterInput" min="1" oninput="filterTeamsTable()" placeholder="Min position" style="padding: 10px;" title="Opponent position number must be at least this (e.g. 10 = 10th and lower in the table)" type="number" /> <input id="opponentMaxPositionFilterInput" min="1" oninput="filterTeamsTable()" placeholder="Max position" style="padding: 10px;" title="Opponent position number must be at most this (e.g. 5 = top 5)" type="number" /></div>
 </div>
 <!-- NEW: Form Guide Display Filters -->
 
@@ -19617,9 +19617,9 @@ function updateOpponentPositionFilterInfo(minPositionFilter, maxPositionFilter) 
         if (minPositionFilter !== '' && maxPositionFilter !== '') {
             infoText = `Showing teams playing against opponents between position ${minPositionFilter} and ${maxPositionFilter}`;
         } else if (minPositionFilter !== '') {
-            infoText = `Showing teams playing against opponents in position ${minPositionFilter} or higher (better teams)`;
+            infoText = `Showing teams playing against opponents in position ${minPositionFilter} or further down the table (weaker teams)`;
         } else if (maxPositionFilter !== '') {
-            infoText = `Showing teams playing against opponents in position ${maxPositionFilter} or lower (weaker teams)`;
+            infoText = `Showing teams playing against opponents in position ${maxPositionFilter} or higher up the table (stronger teams)`;
         }
         
         // Add note about combination with other filters
@@ -19681,8 +19681,9 @@ function filterTeamsTable() {
     const timeStartFilter = document.getElementById('timeStartFilterInput').value;
     const timeEndFilter = document.getElementById('timeEndFilterInput').value;
     const positionFilter = document.getElementById('positionFilterInput').value;
-    const minPositionFilter = document.getElementById('minPositionFilterInput').value;
-    const maxPositionFilter = document.getElementById('maxPositionFilterInput').value;
+    let minPositionFilter = document.getElementById('minPositionFilterInput').value;
+    let maxPositionFilter = document.getElementById('maxPositionFilterInput').value;
+    if (minPositionFilter !== '' && maxPositionFilter !== '' && Number(minPositionFilter) > Number(maxPositionFilter)) [minPositionFilter, maxPositionFilter] = [maxPositionFilter, minPositionFilter];
     const pointDiffFilter = document.getElementById('pointDiffFilterInput').value;
     const minPointDiffFilter = document.getElementById('minPointDiffFilterInput').value;
     const maxPointDiffFilter = document.getElementById('maxPointDiffFilterInput').value;
@@ -19865,8 +19866,9 @@ function filterTeamsTable() {
         }
         
         // Point difference filter - EXACT difference (behind the leader and/or between the fixture's teams; both = AND)
-        let matchesPointDiff = true;
-        if (exactLeaderOn) {
+        if (maxPositionFilter !== '' && !(Number(team.pos) > 0)) matchesPositionRange = false;     // no position: can't be "top N"
+        let matchesPointDiff = !exactLeaderOn || isKnownNumber(team.pts);
+        if (exactLeaderOn && matchesPointDiff) {
             const topPoints = topTeamPointsByCountry[team.country] || team.pts;
             matchesPointDiff = (topPoints - team.pts) === parseInt(pointDiffFilter);
         }
@@ -19878,7 +19880,8 @@ function filterTeamsTable() {
         
         // Point difference RANGE (behind the leader and/or between the fixture's teams; both = AND)
         let matchesPointDiffRange = true;
-        if (leaderRangeOn) {
+        if (leaderRangeOn && !isKnownNumber(team.pts)) matchesPointDiffRange = false;
+        else if (leaderRangeOn) {
             const topPoints = topTeamPointsByCountry[team.country] || team.pts;
             const behind = topPoints - team.pts;                  // points behind the league leader
             if (minPointDiffFilter !== '') matchesPointDiffRange = matchesPointDiffRange && (behind >= parseInt(minPointDiffFilter));
@@ -19921,11 +19924,11 @@ function filterTeamsTable() {
                         const a = parseInt(opponentMinPositionFilter), b = parseInt(opponentMaxPositionFilter);
                         matchesOpponentPosition = opponentPos >= Math.min(a, b) && opponentPos <= Math.max(a, b);
                     } else if (opponentMinPositionFilter !== '') {
-                        // only Min: opponent at or above this position (better teams)
-                        matchesOpponentPosition = opponentPos <= parseInt(opponentMinPositionFilter);
+                        // only Min: opponent's position number is at least this (weaker teams)
+                        matchesOpponentPosition = opponentPos >= parseInt(opponentMinPositionFilter);
                     } else if (opponentMaxPositionFilter !== '') {
-                        // only Max: opponent at or below this position (weaker teams)
-                        matchesOpponentPosition = opponentPos >= parseInt(opponentMaxPositionFilter);
+                        // only Max: opponent's position number is at most this (stronger teams)
+                        matchesOpponentPosition = opponentPos <= parseInt(opponentMaxPositionFilter);
                     }
                 } else {
                     // If opponent data not found, exclude this team from results
@@ -20380,7 +20383,7 @@ function getOpponentPointGap(opp, team, leaders) {
 function teamPointsByName(name, country) {
     const n = String(name || '').toLowerCase().trim();
     if (!n) return null;
-    const num = v => { const x = Number(v); return Number.isFinite(x) ? x : null; };
+    const num = v => isKnownNumber(v) ? Number(v) : null;
     const sameCountry = t => !country || t.country === country;
     let hit = extractedTeams.find(t => String(t.team).toLowerCase() === n && sameCountry(t)) || extractedTeams.find(t => String(t.team).toLowerCase() === n);
     if (hit && num(hit.pts) !== null) return num(hit.pts);
@@ -20395,7 +20398,7 @@ function teamPositionByName(name, country) {   // league position of a team: ext
     const n = String(name || '').toLowerCase().trim();
     if (!n) return null;
     const hit = extractedTeams.find(t => String(t.team).toLowerCase() === n && (!country || t.country === country)) || extractedTeams.find(t => String(t.team).toLowerCase() === n);
-    if (hit && Number.isFinite(Number(hit.pos))) return Number(hit.pos);
+    if (hit && isKnownNumber(hit.pos)) return Number(hit.pos);
     const rows = (completeApiStandings && completeApiStandings[country] && completeApiStandings[country].standings) || [];
     const i = rows.findIndex(x => String(x.name).toLowerCase() === n);
     return i >= 0 ? i + 1 : null;
@@ -20436,10 +20439,12 @@ function resetPointDiffDirections() {
     });
 }
 // absolute points gap between the card's team and its opponent; null when either side's points are unknown
+// a missing position or points value is "unknown", never 0 (Number(null) and Number('') are both 0)
+function isKnownNumber(v) { return v !== null && v !== undefined && String(v).trim() !== '' && Number.isFinite(Number(v)); }
 function fixturePointGap(team) {
     if (!team || !team.opponent) return null;
+    if (!isKnownNumber(team.pts)) return null;
     const own = Number(team.pts);
-    if (!Number.isFinite(own)) return null;
     const opp = teamPointsByName(team.opponent, team.country);
     return opp === null ? null : Math.abs(own - opp);
 }
@@ -22495,6 +22500,7 @@ function mbdStandFilters() {
         fixMax: rMode === 'fixture' ? n('mbdFMax') : rMode === 'both' ? n('mbdFFixMax') : null,
         rDir: v('mbdFRangeDir') || 'either'
     };
+    if (F.posMin !== null && F.posMax !== null && F.posMin > F.posMax) [F.posMin, F.posMax] = [F.posMax, F.posMin];
     F.minPlayed = n('mbdFMinPlayed'); F.gap = n('mbdFGap'); F.rel = v('mbdFRel');
     F.win = n('mbdFWin'); F.sample = n('mbdFSample'); F.beat = !!(document.getElementById('mbdFBeat') || {}).checked;
     F.next = n('mbdFNext'); F.from = v('mbdFFrom'); F.to = v('mbdFTo');
@@ -22640,7 +22646,7 @@ function mbdStandSidePass(m, sideKey, F) {
     if (F.oppMin !== null || F.oppMax !== null) {
         if (!opp) return false;
         if (F.oppMin !== null && F.oppMax !== null) { if (!inside(opp.pos, Math.min(F.oppMin, F.oppMax), Math.max(F.oppMin, F.oppMax))) return false; }
-        else if (F.oppMin !== null ? opp.pos > F.oppMin : opp.pos < F.oppMax) return false;
+        else if (!inside(opp.pos, F.oppMin, F.oppMax)) return false;
     }
     return true;
 }
@@ -23672,7 +23678,9 @@ function mbdTickGroup(key) {
 }
 function mbdUpdateBar() {
     const btn = document.getElementById('mbdAddBtn');
-    if (btn) btn.textContent = `✅ Add ticked matches as team cards (${mbdSelection.size})`;
+    if (!btn) return;
+    const shown = mbdSelection.size ? mbdVisibleMatches().filter(m => mbdSelection.has(m.match_id)).length : 0, hidden = mbdSelection.size - shown;
+    btn.textContent = `✅ Add ticked matches as team cards (${shown})${hidden ? ` · ${hidden} hidden, not added` : ''}`;
 }
 
 // a team that is already in one of the loaded league tables: its league label, table row and rank.
@@ -23868,8 +23876,8 @@ async function mbdAutoFetchTables(stubs) {
 
 async function mbdAddTicked() {
     if (mbdBusy) return;
-    const allTicked = mbdMatches.filter(m => mbdSelection.has(m.match_id)).sort((a, b) => a.timestamp - b.timestamp);
-    if (!allTicked.length) { showAlert('Tick one or more matches first.', 'warning'); return; }
+    const allTicked = mbdVisibleMatches().filter(m => mbdSelection.has(m.match_id)).sort((a, b) => a.timestamp - b.timestamp);
+    if (!allTicked.length) { showAlert(mbdSelection.size ? 'Your ticked matches are all hidden by the search or filters. Widen them to add those matches.' : 'Tick one or more matches first.', 'warning'); return; }
     const side = (document.getElementById('mbdSide') || {}).value || 'both';
     const standF = mbdStandFilters();
     const sideMap = new Map(allTicked.map(m => [m, mbdStandSides(m, side, standF)]));     // worked out once, before any card or table changes
